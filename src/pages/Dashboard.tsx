@@ -1,37 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import {
   MannequinViewer,
-  type AvatarMeasurements,
   type GarmentId,
 } from '../components/features/MannequinViewer';
+import { MeasurementPanel } from '../components/features/MeasurementPanel';
+import { PhotoToMannequin } from '../components/features/PhotoToMannequin';
+import {
+  DEFAULT_MEASUREMENTS,
+  areMeasurementsValid,
+  type AvatarMeasurements,
+  type MeasurementKey,
+} from '../types/body';
 
 export interface DashboardProps {
   title: string;
 }
 
+type GarmentCategory = 'upper' | 'lower' | 'other';
+
 interface WardrobeItem {
-  id: GarmentId;
+  id: string;
+  garmentId?: GarmentId;
   name: string;
   size: string;
   store: string;
+  category: GarmentCategory;
+  source: 'demo' | 'upload';
+  photoUrl?: string;
 }
 
-type WardrobeFilter = 'all' | 'worn' | 'available';
-type DialogKind = 'measurements' | 'tips' | 'add' | null;
+type WardrobeFilter = 'all' | 'worn' | 'available' | 'removed';
+type DialogKind = 'tips' | 'add' | null;
 
-const DEFAULT_MEASUREMENTS: AvatarMeasurements = {
-  height: 170,
-  weight: 65,
-  chest: 92,
-  waist: 74,
-  hip: 98,
-};
-
-const WARDROBE_ITEMS: WardrobeItem[] = [
-  { id: 'jacket', name: 'Зимно яке', size: 'M', store: 'SportDepot' },
-  { id: 'jeans', name: 'Дънки', size: '34', store: 'GANG' },
-  { id: 'blouse', name: 'Дамска блуза', size: 'S', store: 'Reserved' },
+const DEMO_WARDROBE: WardrobeItem[] = [
+  { id: 'jacket', garmentId: 'jacket', name: 'Зимно яке', size: 'M', store: 'SportDepot', category: 'upper', source: 'demo' },
+  { id: 'jeans', garmentId: 'jeans', name: 'Дънки', size: '34', store: 'GANG', category: 'lower', source: 'demo' },
+  { id: 'blouse', garmentId: 'blouse', name: 'Дамска блуза', size: 'S', store: 'Reserved', category: 'upper', source: 'demo' },
 ];
 
 const UPPER_GARMENTS: GarmentId[] = ['jacket', 'blouse'];
@@ -40,21 +45,16 @@ const FILTER_OPTIONS: Array<{ value: WardrobeFilter; label: string }> = [
   { value: 'all', label: 'Всички' },
   { value: 'worn', label: 'Облечени' },
   { value: 'available', label: 'Свободни' },
+  { value: 'removed', label: 'Премахнати' },
 ];
 
-const MEASUREMENT_FIELDS: Array<{
-  key: keyof AvatarMeasurements;
-  label: string;
-  unit: string;
-  min: number;
-  max: number;
-}> = [
-  { key: 'height', label: 'Височина', unit: 'см', min: 120, max: 220 },
-  { key: 'weight', label: 'Тегло', unit: 'кг', min: 35, max: 180 },
-  { key: 'chest', label: 'Гърди', unit: 'см', min: 60, max: 160 },
-  { key: 'waist', label: 'Талия', unit: 'см', min: 50, max: 150 },
-  { key: 'hip', label: 'Ханш', unit: 'см', min: 65, max: 170 },
+const CATEGORY_OPTIONS: Array<{ value: GarmentCategory; label: string }> = [
+  { value: 'upper', label: 'Горна част' },
+  { value: 'lower', label: 'Долна част' },
+  { value: 'other', label: 'Друго' },
 ];
+
+const MAX_GARMENT_PHOTO_BYTES = 10 * 1024 * 1024;
 
 function IconInfo() {
   return (
@@ -218,16 +218,16 @@ interface FooterLinkItem {
 const FOOTER_PRIMARY: FooterLinkItem[] = [
   { label: 'Начало', href: '#/dashboard' },
   { label: 'AI Studio', href: '#/dashboard' },
-  { label: 'Твоят стилист', href: '#/projects' },
+  { label: 'Твоят стилист' },
   { label: 'Блог' },
   { label: 'Намаления' },
 ];
 
 const FOOTER_SECONDARY: FooterLinkItem[] = [
   { label: 'Кои сме ние' },
-  { label: 'Често задавани въпроси', href: '#/settings' },
-  { label: 'Профил', href: '#/settings' },
-  { label: 'Контакти', href: '#/settings' },
+  { label: 'Често задавани въпроси' },
+  { label: 'Профил' },
+  { label: 'Контакти' },
 ];
 
 function BrandFooter() {
@@ -364,28 +364,55 @@ function BrandFooter() {
 }
 
 export const Dashboard = ({ title }: DashboardProps) => {
-  const [rotation, setRotation] = useState(0);
+  const [rotation, setRotation] = useState(18);
   const [zoom, setZoom] = useState(1);
   const [showAfter, setShowAfter] = useState(false);
   const [wornGarments, setWornGarments] = useState<GarmentId[]>([]);
   const [measurements, setMeasurements] = useState<AvatarMeasurements>(DEFAULT_MEASUREMENTS);
   const [measurementDraft, setMeasurementDraft] = useState<AvatarMeasurements>(DEFAULT_MEASUREMENTS);
+  const [items, setItems] = useState<WardrobeItem[]>(DEMO_WARDROBE);
   const [filter, setFilter] = useState<WardrobeFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [openMenu, setOpenMenu] = useState<GarmentId | null>(null);
-  const [removedItems, setRemovedItems] = useState<GarmentId[]>([]);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [removedItems, setRemovedItems] = useState<string[]>([]);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [status, setStatus] = useState('');
+  const [addDraft, setAddDraft] = useState({
+    name: '',
+    size: '',
+    store: '',
+    category: 'upper' as GarmentCategory,
+  });
+  const [addPhoto, setAddPhoto] = useState<{ url: string; name: string } | null>(null);
+  const [addError, setAddError] = useState('');
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const wardrobeRef = useRef<HTMLElement>(null);
+  const addPhotoInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlsRef = useRef<string[]>([]);
+  const uploadCounter = useRef(0);
 
-  const wardrobeItems = WARDROBE_ITEMS.filter((item) => !removedItems.includes(item.id));
-  const visibleItems = wardrobeItems.filter((item) => {
-    if (filter === 'all') return true;
-    const isWorn = wornGarments.includes(item.id);
-    return filter === 'worn' ? isWorn : !isWorn;
-  });
+  // Object URLs live for the session and are released when the page unmounts.
+  useEffect(() => {
+    const objectUrls = objectUrlsRef.current;
+    return () => {
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  const activeItems = items.filter((item) => !removedItems.includes(item.id));
+  const removedWardrobe = items.filter((item) => removedItems.includes(item.id));
+  const wardrobeItems = activeItems;
+  const isWorn = (item: WardrobeItem) =>
+    item.garmentId !== undefined && wornGarments.includes(item.garmentId);
+
+  const visibleItems =
+    filter === 'removed'
+      ? removedWardrobe
+      : activeItems.filter((item) => {
+          if (filter === 'all') return true;
+          return filter === 'worn' ? isWorn(item) : !isWorn(item);
+        });
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -415,26 +442,41 @@ export const Dashboard = ({ title }: DashboardProps) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [filterOpen, openMenu]);
 
-  const openMeasurements = () => {
-    setMeasurementDraft({ ...measurements });
-    setDialog('measurements');
+  const jumpToMeasurements = () => {
+    const element = document.getElementById('ai-measurements');
+    if (!element) return;
+    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const saveMeasurements = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const applyMeasurements = () => {
+    if (!areMeasurementsValid(measurementDraft)) {
+      setStatus('Размерите са извън допустимите граници.');
+      return;
+    }
     setMeasurements({ ...measurementDraft });
-    setDialog(null);
     setStatus('Размерите са приложени към 3D манекена.');
   };
 
-  const updateMeasurement = (key: keyof AvatarMeasurements, rawValue: string) => {
+  const resetMeasurements = () => {
+    setMeasurementDraft({ ...DEFAULT_MEASUREMENTS });
+    setMeasurements({ ...DEFAULT_MEASUREMENTS });
+    setStatus('Размерите са върнати към стандартните стойности.');
+  };
+
+  const applyPhotoMeasurements = (next: AvatarMeasurements) => {
+    setMeasurements({ ...next });
+    setMeasurementDraft({ ...next });
+    setStatus('Приблизителните мерки от снимката са приложени към манекена.');
+  };
+
+  const updateMeasurement = (key: MeasurementKey, rawValue: string) => {
     const value = rawValue === '' ? 0 : Number(rawValue);
     if (!Number.isFinite(value)) return;
     setMeasurementDraft((previous) => ({ ...previous, [key]: value }));
   };
 
   const startNewLook = () => {
-    setRotation(0);
+    setRotation(18);
     setZoom(1);
     setWornGarments([]);
     setShowAfter(false);
@@ -449,10 +491,10 @@ export const Dashboard = ({ title }: DashboardProps) => {
     setShowAfter(true);
     setWornGarments((previous) => {
       if (previous.length > 0) return previous;
-      const starters = (['jacket', 'jeans'] as GarmentId[]).filter(
-        (id) => !removedItems.includes(id)
-      );
-      return starters;
+      const available = activeItems
+        .map((item) => item.garmentId)
+        .filter((id): id is GarmentId => id !== undefined);
+      return (['jacket', 'jeans'] as GarmentId[]).filter((id) => available.includes(id));
     });
   };
 
@@ -461,35 +503,100 @@ export const Dashboard = ({ title }: DashboardProps) => {
   };
 
   const toggleGarment = (item: WardrobeItem) => {
-    const isWorn = wornGarments.includes(item.id);
+    setOpenMenu(null);
+    if (!item.garmentId) {
+      setStatus('Тази дреха е само снимка. 3D моделът и автоматичното обличане предстоят.');
+      return;
+    }
+    const garmentId = item.garmentId;
+    const currentlyWorn = wornGarments.includes(garmentId);
     setWornGarments((previous) => {
-      if (previous.includes(item.id)) {
-        return previous.filter((id) => id !== item.id);
+      if (previous.includes(garmentId)) {
+        return previous.filter((id) => id !== garmentId);
       }
-      const withoutConflicts = UPPER_GARMENTS.includes(item.id)
+      const withoutConflicts = UPPER_GARMENTS.includes(garmentId)
         ? previous.filter((id) => !UPPER_GARMENTS.includes(id))
         : previous;
-      return [...withoutConflicts, item.id];
+      return [...withoutConflicts, garmentId];
     });
     setShowAfter(true);
-    setOpenMenu(null);
     setStatus(
-      isWorn ? `Свалихте „${item.name}“.` : `Облякохте „${item.name}“.`
+      currentlyWorn ? `Свалихте „${item.name}“.` : `Облякохте „${item.name}“.`
     );
   };
 
   const removeItem = (item: WardrobeItem) => {
-    setRemovedItems((previous) => [...previous, item.id]);
-    setWornGarments((previous) => previous.filter((id) => id !== item.id));
+    setRemovedItems((previous) =>
+      previous.includes(item.id) ? previous : [...previous, item.id]
+    );
+    if (item.garmentId) {
+      setWornGarments((previous) => previous.filter((id) => id !== item.garmentId));
+    }
     setOpenMenu(null);
-    setStatus(`Премахнахте „${item.name}“ от гардероба.`);
+    setStatus(`Премахнахте „${item.name}“ от гардероба. Може да я върнете от „Премахнати“.`);
+  };
+
+  const restoreItem = (item: WardrobeItem) => {
+    setRemovedItems((previous) => previous.filter((id) => id !== item.id));
+    setStatus(`Върнахте „${item.name}“ в гардероба.`);
   };
 
   const restoreItems = () => {
     setRemovedItems([]);
     setFilter('all');
     setDialog(null);
-    setStatus('Примерните дрехи са върнати в гардероба.');
+    setStatus('Всички премахнати дрехи са върнати в гардероба.');
+  };
+
+  const openAddDialog = () => {
+    setAddDraft({ name: '', size: '', store: '', category: 'upper' });
+    setAddPhoto(null);
+    setAddError('');
+    setDialog('add');
+  };
+
+  const handleAddPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAddError('Изберете файл със снимка (JPEG, PNG или WebP).');
+      return;
+    }
+    if (file.size > MAX_GARMENT_PHOTO_BYTES) {
+      setAddError('Снимката е по-голяма от 10 MB.');
+      return;
+    }
+    if (addPhoto) URL.revokeObjectURL(addPhoto.url);
+    const url = URL.createObjectURL(file);
+    objectUrlsRef.current.push(url);
+    setAddPhoto({ url, name: file.name });
+    setAddError('');
+  };
+
+  const addWardrobeItem = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = addDraft.name.trim();
+    if (!name) {
+      setAddError('Въведете име на дрехата.');
+      return;
+    }
+    uploadCounter.current += 1;
+    const item: WardrobeItem = {
+      id: `upload-${uploadCounter.current}`,
+      name,
+      size: addDraft.size.trim() || '—',
+      store: addDraft.store.trim() || '—',
+      category: addDraft.category,
+      source: 'upload',
+      photoUrl: addPhoto?.url,
+    };
+    setItems((previous) => [...previous, item]);
+    setFilter('all');
+    setDialog(null);
+    setStatus(
+      `Добавихте „${name}“ в гардероба. За качените дрехи няма 3D модел или автоматично обличане.`
+    );
   };
 
   const jumpToWardrobe = () => {
@@ -512,7 +619,7 @@ export const Dashboard = ({ title }: DashboardProps) => {
         <div className="ai-toolbar">
           <div className="ai-toolbar__group ai-toolbar__group--left">
             <span className="ai-toolbar__brand">AI Studio Workspace</span>
-            <button type="button" className="ai-toolbar__tab" onClick={openMeasurements}>
+            <button type="button" className="ai-toolbar__tab" onClick={jumpToMeasurements}>
               Моите размери
             </button>
             <button type="button" className="ai-toolbar__tab" onClick={startNewLook}>
@@ -671,46 +778,89 @@ export const Dashboard = ({ title }: DashboardProps) => {
 
             <ul className="ai-wardrobe__list">
               {visibleItems.map((item) => {
-                const isWorn = wornGarments.includes(item.id);
+                const worn = isWorn(item);
+                const removed = removedItems.includes(item.id);
+                const categoryLabel =
+                  CATEGORY_OPTIONS.find((option) => option.value === item.category)?.label ??
+                  'Друго';
                 return (
                   <li
                     key={item.id}
-                    className={`ai-wardrobe__item${isWorn ? ' ai-wardrobe__item--worn' : ''}`}
+                    className={`ai-wardrobe__item${worn ? ' ai-wardrobe__item--worn' : ''}${removed ? ' ai-wardrobe__item--removed' : ''}`}
                   >
                     <div className="ai-wardrobe__thumb">
-                      <GarmentThumbnail id={item.id} />
+                      {item.photoUrl ? (
+                        <img src={item.photoUrl} alt="" className="ai-wardrobe__photo" />
+                      ) : item.garmentId ? (
+                        <GarmentThumbnail id={item.garmentId} />
+                      ) : (
+                        <span className="ai-wardrobe__thumb-placeholder" aria-hidden="true">
+                          Фото
+                        </span>
+                      )}
                     </div>
                     <p className="ai-wardrobe__name">{item.name}</p>
-                    <p className="ai-wardrobe__meta">Размер: {item.size}</p>
+                    <p className="ai-wardrobe__meta">
+                      Размер: {item.size} · {categoryLabel}
+                    </p>
                     <div className="ai-wardrobe__store">
-                      <span className="ai-wardrobe__store-name">Магазин: {item.store}</span>
-                      <span className="ai-wardrobe__store-link" aria-hidden="true">
-                        <IconLink />
-                      </span>
+                      {item.source === 'demo' ? (
+                        <>
+                          <span className="ai-wardrobe__store-name">Магазин: {item.store}</span>
+                          <span className="ai-wardrobe__store-link" aria-hidden="true">
+                            <IconLink />
+                          </span>
+                        </>
+                      ) : (
+                        <span className="ai-wardrobe__source">Само снимка · 3D моделът предстои</span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      className="ai-wardrobe__menu"
-                      aria-label={`Опции за ${item.name}`}
-                      aria-expanded={openMenu === item.id}
-                      onClick={() => {
-                        setFilterOpen(false);
-                        setOpenMenu((current) => (current === item.id ? null : item.id));
-                      }}
-                    >
-                      <IconMenu />
-                    </button>
-                    <button
-                      type="button"
-                      className={`ai-wardrobe__wear${isWorn ? ' is-worn' : ''}`}
-                      aria-pressed={isWorn}
-                      aria-label={`${item.name}: ${isWorn ? 'свали' : 'облечи'}`}
-                      onClick={() => toggleGarment(item)}
-                    >
-                      {isWorn ? 'Свали' : 'Облечи'}
-                    </button>
 
-                    {openMenu === item.id && (
+                    {!removed && (
+                      <button
+                        type="button"
+                        className="ai-wardrobe__menu"
+                        aria-label={`Опции за ${item.name}`}
+                        aria-expanded={openMenu === item.id}
+                        onClick={() => {
+                          setFilterOpen(false);
+                          setOpenMenu((current) => (current === item.id ? null : item.id));
+                        }}
+                      >
+                        <IconMenu />
+                      </button>
+                    )}
+
+                    {removed ? (
+                      <button
+                        type="button"
+                        className="ai-wardrobe__wear"
+                        onClick={() => restoreItem(item)}
+                      >
+                        Върни
+                      </button>
+                    ) : item.garmentId ? (
+                      <button
+                        type="button"
+                        className={`ai-wardrobe__wear${worn ? ' is-worn' : ''}`}
+                        aria-pressed={worn}
+                        aria-label={`${item.name}: ${worn ? 'свали' : 'облечи'}`}
+                        onClick={() => toggleGarment(item)}
+                      >
+                        {worn ? 'Свали' : 'Облечи'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ai-wardrobe__wear is-unavailable"
+                        onClick={() => toggleGarment(item)}
+                        title="Качените дрехи нямат 3D модел; автоматичното обличане предстои."
+                      >
+                        Без 3D
+                      </button>
+                    )}
+
+                    {openMenu === item.id && !removed && (
                       <>
                         <button
                           type="button"
@@ -724,13 +874,15 @@ export const Dashboard = ({ title }: DashboardProps) => {
                           role="group"
                           aria-label={`Опции за ${item.name}`}
                         >
-                          <button
-                            type="button"
-                            className="ai-wardrobe__menu-action"
-                            onClick={() => toggleGarment(item)}
-                          >
-                            {isWorn ? 'Свали' : 'Облечи'}
-                          </button>
+                          {item.garmentId && (
+                            <button
+                              type="button"
+                              className="ai-wardrobe__menu-action"
+                              onClick={() => toggleGarment(item)}
+                            >
+                              {worn ? 'Свали' : 'Облечи'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="ai-wardrobe__menu-action is-danger"
@@ -748,35 +900,67 @@ export const Dashboard = ({ title }: DashboardProps) => {
 
             {visibleItems.length === 0 && (
               <div className="ai-wardrobe__empty">
-                <p>{wardrobeItems.length === 0 ? 'Гардеробът е празен.' : 'Няма дрехи по този филтър.'}</p>
+                <p>
+                  {filter === 'removed'
+                    ? 'Няма премахнати дрехи.'
+                    : wardrobeItems.length === 0
+                      ? 'Гардеробът е празен.'
+                      : 'Няма дрехи по този филтър.'}
+                </p>
                 <button
                   type="button"
                   className="ai-wardrobe__empty-action"
                   onClick={() => {
-                    if (filter === 'all') {
-                      setDialog('add');
+                    if (filter === 'all' && wardrobeItems.length === 0) {
+                      openAddDialog();
                     } else {
                       setFilter('all');
                     }
                   }}
                 >
-                  {filter === 'all' ? 'Добави дреха' : 'Покажи всички'}
+                  {filter === 'all' && wardrobeItems.length === 0
+                    ? 'Добави дреха'
+                    : 'Покажи всички'}
                 </button>
               </div>
+            )}
+
+            {removedWardrobe.length > 0 && filter !== 'removed' && (
+              <button
+                type="button"
+                className="ai-wardrobe__restore-all"
+                onClick={restoreItems}
+              >
+                Върни всички премахнати ({removedWardrobe.length})
+              </button>
             )}
 
             <button
               type="button"
               className="ai-wardrobe__add"
-              onClick={() => setDialog('add')}
+              onClick={openAddDialog}
             >
-              Добави дреха от линк/снимка
+              Добави дреха от снимка
             </button>
           </aside>
         </div>
       </section>
 
+      <MeasurementPanel
+        draft={measurementDraft}
+        applied={measurements}
+        onDraftChange={updateMeasurement}
+        onApply={applyMeasurements}
+        onReset={resetMeasurements}
+      />
+
+      <PhotoToMannequin
+        measurements={measurements}
+        onApplyMeasurements={applyPhotoMeasurements}
+      />
+
       <BrandFooter />
+
 
       <dialog
         ref={dialogRef}
@@ -802,67 +986,21 @@ export const Dashboard = ({ title }: DashboardProps) => {
               ×
             </button>
 
-            {dialog === 'measurements' && (
-              <form className="ai-dialog__form" onSubmit={saveMeasurements}>
-                <h2 id="ai-dialog-title" className="ai-dialog__title">
-                  Моите размери
-                </h2>
-                <p className="ai-dialog__text">
-                  Промените размерите и 3D манекенът ще се обнови веднага. Стойностите се
-                  запазват само в тази сесия.
-                </p>
-                <div className="ai-dialog__grid">
-                  {MEASUREMENT_FIELDS.map((field) => (
-                    <label key={field.key} className="ai-field">
-                      <span className="ai-field__label">{field.label}</span>
-                      <span className="ai-field__control">
-                        <input
-                          className="ai-field__input"
-                          type="number"
-                          inputMode="numeric"
-                          required
-                          min={field.min}
-                          max={field.max}
-                          step={1}
-                          value={measurementDraft[field.key]}
-                          onChange={(event) =>
-                            updateMeasurement(field.key, event.target.value)
-                          }
-                        />
-                        <span className="ai-field__unit">{field.unit}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                <div className="ai-dialog__actions">
-                  <button
-                    type="button"
-                    className="ai-btn ai-btn--secondary"
-                    onClick={() => setDialog(null)}
-                  >
-                    Отказ
-                  </button>
-                  <button type="submit" className="ai-btn ai-btn--primary">
-                    Запази размерите
-                  </button>
-                </div>
-              </form>
-            )}
-
             {dialog === 'tips' && (
               <div>
                 <h2 id="ai-dialog-title" className="ai-dialog__title">
                   Как да се снимам?
                 </h2>
                 <p className="ai-dialog__text">
-                  За най-точен 3D модел са нужни три снимки — отпред, отстрани и отзад.
+                  За полезен резултат от снимка към манекен е нужна една ясна фронтална
+                  снимка. Пълна 3D реконструкция от една снимка не се поддържа.
                 </p>
                 <ul className="ai-tips">
-                  <li>Застанете на равномерна светлина, обърнати към прозореца.</li>
-                  <li>Цялото тяло трябва да е в кадър, с леко разтворени крака.</li>
-                  <li>Използвайте плътно прилепнал силует, за да се виждат пропорциите.</li>
+                  <li>Застанете фронтално, с цялото тяло в кадър.</li>
+                  <li>Използвайте равномерна светлина и неутрален фон.</li>
+                  <li>Плътно прилепнал силует показва пропорциите по-ясно.</li>
                   <li>Дръжте телефона вертикално, на нивото на гърдите.</li>
-                  <li>Не прикривайте тялото с чанти, ръце или други хора.</li>
+                  <li>Без чанти, други хора или силно разкроени дрехи.</li>
                 </ul>
                 <div className="ai-dialog__actions">
                   <button
@@ -877,39 +1015,136 @@ export const Dashboard = ({ title }: DashboardProps) => {
             )}
 
             {dialog === 'add' && (
-              <div>
+              <form onSubmit={addWardrobeItem} noValidate>
                 <h2 id="ai-dialog-title" className="ai-dialog__title">
                   Добави дреха
                 </h2>
                 <p className="ai-dialog__text">
-                  Качването на собствени дрехи от снимка или линк още не е свързано с 3D
-                  модела. В демото може да разгледате три примерни артикула и да ги обличате
-                  на манекена.
+                  Добавете артикул със снимка и основни данни. Качените дрехи се пазят
+                  само в тази сесия и нямат 3D модел — автоматичното обличане и
+                  сегментацията предстоят.
                 </p>
-                {removedItems.length > 0 && (
-                  <p className="ai-dialog__text">
-                    Премахнахте {removedItems.length} примерни артикула. Може да ги върнете.
+
+                <div className="ai-add-photo">
+                  <div className="ai-add-photo__preview">
+                    {addPhoto ? (
+                      <img src={addPhoto.url} alt="Преглед на дрехата" />
+                    ) : (
+                      <span className="ai-add-photo__placeholder">Без снимка</span>
+                    )}
+                  </div>
+                  <div className="ai-add-photo__actions">
+                    <input
+                      ref={addPhotoInputRef}
+                      id="ai-garment-photo"
+                      className="sr-only"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAddPhoto}
+                    />
+                    <button
+                      type="button"
+                      className="ai-btn ai-btn--secondary"
+                      onClick={() => addPhotoInputRef.current?.click()}
+                    >
+                      {addPhoto ? 'Смени снимката' : 'Избери снимка'}
+                    </button>
+                    {addPhoto && (
+                      <button
+                        type="button"
+                        className="ai-add-photo__remove"
+                        onClick={() => {
+                          URL.revokeObjectURL(addPhoto.url);
+                          setAddPhoto(null);
+                        }}
+                      >
+                        Премахни снимката
+                      </button>
+                    )}
+                    <p className="ai-add-photo__hint">
+                      {addPhoto ? addPhoto.name : 'JPEG, PNG или WebP · до 10 MB'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="ai-dialog__grid ai-dialog__grid--two">
+                  <label className="ai-field">
+                    <span className="ai-field__label">Име на дрехата</span>
+                    <input
+                      className="ai-field__input"
+                      type="text"
+                      required
+                      value={addDraft.name}
+                      onChange={(event) =>
+                        setAddDraft((previous) => ({ ...previous, name: event.target.value }))
+                      }
+                      placeholder="Напр. Лятна риза"
+                    />
+                  </label>
+                  <label className="ai-field">
+                    <span className="ai-field__label">Размер</span>
+                    <input
+                      className="ai-field__input"
+                      type="text"
+                      value={addDraft.size}
+                      onChange={(event) =>
+                        setAddDraft((previous) => ({ ...previous, size: event.target.value }))
+                      }
+                      placeholder="S / M / 38"
+                    />
+                  </label>
+                  <label className="ai-field">
+                    <span className="ai-field__label">Магазин</span>
+                    <input
+                      className="ai-field__input"
+                      type="text"
+                      value={addDraft.store}
+                      onChange={(event) =>
+                        setAddDraft((previous) => ({ ...previous, store: event.target.value }))
+                      }
+                      placeholder="Незадължително"
+                    />
+                  </label>
+                  <label className="ai-field">
+                    <span className="ai-field__label">Категория</span>
+                    <select
+                      className="ai-field__input"
+                      value={addDraft.category}
+                      onChange={(event) =>
+                        setAddDraft((previous) => ({
+                          ...previous,
+                          category: event.target.value as GarmentCategory,
+                        }))
+                      }
+                    >
+                      {CATEGORY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {addError && (
+                  <p className="ai-dialog__error" role="alert">
+                    {addError}
                   </p>
                 )}
+
                 <div className="ai-dialog__actions">
                   <button
                     type="button"
                     className="ai-btn ai-btn--secondary"
                     onClick={() => setDialog(null)}
                   >
-                    Затвори
+                    Отказ
                   </button>
-                  {removedItems.length > 0 && (
-                    <button
-                      type="button"
-                      className="ai-btn ai-btn--primary"
-                      onClick={restoreItems}
-                    >
-                      Върни примерните дрехи
-                    </button>
-                  )}
+                  <button type="submit" className="ai-btn ai-btn--primary">
+                    Добави в гардероба
+                  </button>
                 </div>
-              </div>
+              </form>
             )}
           </>
         )}

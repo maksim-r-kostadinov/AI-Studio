@@ -1,87 +1,37 @@
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import { Layout } from './components/features/Layout';
 import { Dashboard } from './pages/Dashboard';
-import { Projects } from './pages/Projects';
-import { Analytics } from './pages/Analytics';
-import { Settings } from './pages/Settings';
 
-const TABS = ['Dashboard', 'Projects', 'Analytics', 'Settings'] as const;
-type Tab = (typeof TABS)[number];
+const WORKSPACE_HASH = '#/dashboard';
 
-const HASH_BY_TAB: Record<Tab, string> = {
-  Dashboard: '#/dashboard',
-  Projects: '#/projects',
-  Analytics: '#/analytics',
-  Settings: '#/settings',
-};
-
-const isTab = (value: string | undefined): value is Tab =>
-  value !== undefined && (TABS as readonly string[]).includes(value);
-
-const tabFromHash = (hash: string): Tab | undefined => {
-  const normalized = hash.toLowerCase();
-  return TABS.find((tab) => HASH_BY_TAB[tab] === normalized);
-};
+/**
+ * Phase 4 exposes only the Try-On workspace. The legacy Projects, Analytics
+ * and Settings page modules remain in src/pages for later work, but they are
+ * intentionally not routed: the Figma navigation is disconnected in this
+ * phase, so keeping dead destinations reachable would create misleading
+ * active states. Unknown or legacy hashes normalize to the workspace.
+ */
+function normalizeWorkspaceHash() {
+  if (window.location.hash !== WORKSPACE_HASH) {
+    window.history.replaceState(null, '', WORKSPACE_HASH);
+  }
+}
 
 function App() {
-  const [activeTab, setActiveTab] = useState<Tab>(
-    () => tabFromHash(window.location.hash) ?? 'Dashboard'
-  );
-
   useEffect(() => {
-    // Make the current tab addressable (direct links, refresh, back/forward).
-    if (!tabFromHash(window.location.hash)) {
-      window.history.replaceState(null, '', HASH_BY_TAB[activeTab]);
-    }
+    normalizeWorkspaceHash();
 
     const handleHashChange = () => {
-      const tab = tabFromHash(window.location.hash);
-      // Ignore non-navigation hashes (e.g. placeholder footer links).
-      if (tab) setActiveTab(tab);
-    };
-
-    // Backwards-compatible path for components that still dispatch tabChange.
-    const handleTabEvent = (event: Event) => {
-      const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab;
-      if (isTab(tab)) window.location.hash = HASH_BY_TAB[tab];
+      normalizeWorkspaceHash();
     };
 
     window.addEventListener('hashchange', handleHashChange);
-    window.addEventListener('tabChange', handleTabEvent as EventListener);
-    return () => {
-      window.removeEventListener('hashchange', handleHashChange);
-      window.removeEventListener('tabChange', handleTabEvent as EventListener);
-    };
-    // activeTab is only read to normalize the URL on first mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const navigate = (tab: string) => {
-    if (!isTab(tab)) return;
-    const hash = HASH_BY_TAB[tab];
-    if (window.location.hash === hash) {
-      setActiveTab(tab);
-      return;
-    }
-    window.location.hash = hash; // hashchange updates state and history
-  };
-
-  const pages: Record<Tab, ReactNode> = {
-    Dashboard: <Dashboard title="AI Studio" />,
-    Projects: <Projects title="Projects" />,
-    Analytics: <Analytics title="Analytics" />,
-    Settings: <Settings title="Settings" />,
-  };
-
   return (
-    <Layout
-      title="AI Studio"
-      activeTab={activeTab}
-      onTabChange={navigate}
-      showFooter={activeTab !== 'Dashboard'}
-    >
-      {pages[activeTab]}
+    <Layout showFooter={false}>
+      <Dashboard title="AI Studio" />
     </Layout>
   );
 }
