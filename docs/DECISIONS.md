@@ -127,3 +127,17 @@ All four pages use `.page-grid` (single column below 1280px; `minmax(0,1fr) minm
 **Rationale**: With the 280px in-flow sidebar, a 32rem rail does not fit at 1024px; the old classes were also undefined in the CSS. The 22rem rail fits at 1280px+, and tablet/mobile get full-width cards. Grid children get `min-width:0` to prevent overflow.
 
 **Rule**: Page-level two-column layouts use `.page-grid`; card grids use `grid-cols-1 lg:grid-cols-3` (not `md:`) so cards are not compressed next to the sidebar at tablet widths.
+
+---
+
+## Decision 013 — Dashboard becomes the AI Studio workspace; no Figma asset reuse
+
+The Dashboard route renders the Figma AI Studio workspace (toolbar, three synchronized Three.js mannequin views, wardrobe, measurements dialog, page-scoped footer). Header, sidebar and the other three pages stay unchanged; `Layout` gained a `showFooter` prop so only Dashboard suppresses the global shell footer.
+
+**Rationale**: The user asked for the full Figma page interface while keeping settings, analytics and the sidebar as they are. Keeping the existing shell avoids two competing layouts and preserves the already-verified navigation.
+
+**3D approach**: `MannequinViewer` builds one procedural mannequin scene from Three.js primitives and renders it through three cameras (back/profile/front), re-rendering on state changes and resize. One WebGL renderer per panel; no textures, models or image assets. Garments are procedural meshes with an exclusive top slot.
+
+**Asset rule**: Figma node `1:1233` is a read-only visual reference. No image or asset URLs from Figma were fetched. Garment thumbnails are original inline SVG; the footer logo reuses the project's existing B mark path; the human photographs are replaced by procedural geometry.
+
+**State rule**: Measurements, worn items, removed items and filters are React session state only. Dialogs explicitly state that uploads/persistence are not connected; no credits are consumed and no success is simulated.

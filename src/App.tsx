@@ -75,7 +75,12 @@ function App() {
   };
 
   return (
-    <Layout title="AI Studio" activeTab={activeTab} onTabChange={navigate}>
+    <Layout
+      title="AI Studio"
+      activeTab={activeTab}
+      onTabChange={navigate}
+      showFooter={activeTab !== 'Dashboard'}
+    >
       {pages[activeTab]}
     </Layout>
   );

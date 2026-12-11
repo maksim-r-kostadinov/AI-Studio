@@ -1,6 +1,29 @@
 # Project Status - AI Studio
 
-## Current State: ✅ PHASE 2 — VISUAL CONSISTENCY & RESPONSIVE STYLING VERIFIED IN BROWSER (2026-12-11)
+## Current State: ✅ PHASE 3 — FIGMA AI STUDIO WORKSPACE IMPLEMENTED & BROWSER-VERIFIED (2026-12-11)
+
+## Phase 3 — Figma AI Studio workspace (2026-12-11)
+
+### Scope
+- Recreated the Figma AI Studio workspace inside the existing app shell on the **Dashboard route only**. Header, sidebar and the Projects/Analytics/Settings pages are unchanged.
+- Figma node `1:1233` was used read-only as a visual reference. **No Figma assets, photographs or exported files were downloaded or reused.** Garment thumbnails, the footer mark and the avatar are produced by project code.
+
+### Implemented
+- 64px workspace toolbar with working actions: `Моите размери`, `Нова визия`, `Как да се снимам?`, a labelled static demo balance (`5 кредита`) and `Гардероб (n)` scroll link.
+- Three-view viewer (back/profile/front) rendered by three synchronized Three.js cameras from one procedural mannequin. Zoom in/out, `Преди/След` toggle, rotation slider, pointer drag and arrow-key rotation; WebGL fallback message.
+- Procedural garments (jacket, jeans, blouse) with an exclusive top slot; worn state is reflected in both the wardrobe and the mannequin.
+- Wardrobe card: three original inline-SVG thumbnails, filter popover (all/worn/available), per-item menu (wear/remove), honest add-garment dialog and restore of removed demo items.
+- Measurements dialog: five validated fields; saves into session state and rescales the mannequin.
+- Page-level brand footer with demo notices for unavailable legal/social links and newsletter demo status. The global shell footer is suppressed on Dashboard only through the new `Layout` `showFooter` prop.
+- No fake persistence or credit spending: the add-garment dialog states that uploads are not connected.
+
+### Verification (fresh dev server + headless Chrome 158 via CDP)
+- `npx tsc -b --force`: **0 errors**. `npx oxlint`: **0 errors** (1 warning: `set-state-in-effect` for the WebGL fallback). `npx vite build`: **success** (client 818.08 kB JS / 29.91 kB CSS; warning: chunk >500 kB due to Three.js).
+- 1440×900: shell preserved (header 68px, sidebar 280px); toolbar 64px; viewer 628×508; wardrobe 444×508; document scrollWidth 1432 ≤ 1440; three WebGL canvases with no lost context; **0 console errors**.
+- Interactions verified programmatically: slider rotation (rendered canvas pixels changed), drag rotation 45°, keyboard rotation 37°, zoom limits, before/after, wear/remove, filter (1 result for worn), remove + restore (count 3→2→3), measurements dialog save, tips/add dialogs, footer newsletter/legal notices.
+- Navigation regression: Projects/Analytics/Settings still render the shell footer; Dashboard hides it; hash routes and headings correct; 0 console errors.
+- Responsive: 768×1024, 390×844, 320×700 — single-column workspace, no horizontal overflow, dialogs fit the viewport (390: 352×545; 320: 282×515), filter popover inside the viewport.
+- Known limitations: the mannequin is a stylized procedural placeholder, not a photoreal body; measurement-based remodelling is approximate; wardrobe data is static; remove/restore is session-only; photo upload/try-on generation, credits and persistence are not implemented; Log in remains a placeholder.
 
 ## Phase 2 — Page Visual Consistency (2026-12-11)
 

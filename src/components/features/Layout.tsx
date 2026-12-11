@@ -9,6 +9,7 @@ export interface LayoutProps {
   isSidebarOpen?: boolean;
   activeTab?: string;
   onTabChange?: (tab: string) => void;
+  showFooter?: boolean;
 }
 
 export const Layout = ({
@@ -17,6 +18,7 @@ export const Layout = ({
   isSidebarOpen: initialSidebarOpen = false,
   activeTab,
   onTabChange,
+  showFooter = true,
 }: LayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
 
@@ -73,7 +75,7 @@ export const Layout = ({
         <main className="app-main">{children}</main>
       </div>
 
-      <Footer />
+      {showFooter && <Footer />}
     </div>
   );
 };
