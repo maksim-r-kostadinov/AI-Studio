@@ -1,148 +1,84 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import cloudflareLogo from './assets/cloudflare.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Layout } from './components/features/Layout';
+import { Dashboard } from './pages/Dashboard';
+import { Projects } from './pages/Projects';
+import { Analytics } from './pages/Analytics';
+import { Settings } from './pages/Settings';
+
+const TABS = ['Dashboard', 'Projects', 'Analytics', 'Settings'] as const;
+type Tab = (typeof TABS)[number];
+
+const HASH_BY_TAB: Record<Tab, string> = {
+  Dashboard: '#/dashboard',
+  Projects: '#/projects',
+  Analytics: '#/analytics',
+  Settings: '#/settings',
+};
+
+const isTab = (value: string | undefined): value is Tab =>
+  value !== undefined && (TABS as readonly string[]).includes(value);
+
+const tabFromHash = (hash: string): Tab | undefined => {
+  const normalized = hash.toLowerCase();
+  return TABS.find((tab) => HASH_BY_TAB[tab] === normalized);
+};
 
 function App() {
-  const [count, setCount] = useState(0)
-  const [name, setName] = useState('unknown')
+  const [activeTab, setActiveTab] = useState<Tab>(
+    () => tabFromHash(window.location.hash) ?? 'Dashboard'
+  );
+
+  useEffect(() => {
+    // Make the current tab addressable (direct links, refresh, back/forward).
+    if (!tabFromHash(window.location.hash)) {
+      window.history.replaceState(null, '', HASH_BY_TAB[activeTab]);
+    }
+
+    const handleHashChange = () => {
+      const tab = tabFromHash(window.location.hash);
+      // Ignore non-navigation hashes (e.g. placeholder footer links).
+      if (tab) setActiveTab(tab);
+    };
+
+    // Backwards-compatible path for components that still dispatch tabChange.
+    const handleTabEvent = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (isTab(tab)) window.location.hash = HASH_BY_TAB[tab];
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('tabChange', handleTabEvent as EventListener);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('tabChange', handleTabEvent as EventListener);
+    };
+    // activeTab is only read to normalize the URL on first mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const navigate = (tab: string) => {
+    if (!isTab(tab)) return;
+    const hash = HASH_BY_TAB[tab];
+    if (window.location.hash === hash) {
+      setActiveTab(tab);
+      return;
+    }
+    window.location.hash = hash; // hashchange updates state and history
+  };
+
+  const pages: Record<Tab, ReactNode> = {
+    Dashboard: <Dashboard title="AI Studio" />,
+    Projects: <Projects title="Projects" />,
+    Analytics: <Analytics title="Analytics" />,
+    Settings: <Settings title="Settings" />,
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started with Cloudflare</h1>
-          <p>
-            Edit <code>src/App.tsx</code> or <code>worker/index.ts</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <ul style={{ display: 'flex', gap: '1rem', listStyle: 'none', padding: 0 }}>
-          <li>
-            <button
-              className="counter"
-              onClick={() => setCount((count) => count + 1)}
-            >
-              Count is {count}
-            </button>
-          </li>
-          <li>
-          <button
-            className="counter"
-            onClick={() => {
-              fetch('/api/')
-                .then((res) => res.json())
-                .then((data) => setName(data.name))
-            }}
-            aria-label='get name'
-          >
-            Name from API is: {name}
-          </button>
-          </li>
-        </ul>
-
-
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-            <li>
-              <a href="https://workers.cloudflare.com/" target="_blank">
-                <img className="button-icon" src={cloudflareLogo} alt="" />
-                Workers Docs
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    <Layout title="AI Studio" activeTab={activeTab} onTabChange={navigate}>
+      {pages[activeTab]}
+    </Layout>
+  );
 }
 
-export default App
+export default App;
