@@ -1,5 +1,7 @@
 # Header Contrast Fixes - Summary Report
 
+> **Historical (2026-12-10).** Superseded by [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md); kept for history.
+
 ## Changes Made (December 10, 2026)
 
 ### Problem Identification

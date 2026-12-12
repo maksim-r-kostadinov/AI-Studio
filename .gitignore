@@ -12,6 +12,26 @@ dist
 dist-ssr
 *.local
 
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+backend/uploads/
+/uploads/
+
+# Python tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.egg-info/
+
+# Local agent/session artifacts
+.opencode-backup-summary.md
+CONVERSATION_CHECKPOINT.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

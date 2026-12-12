@@ -1,5 +1,7 @@
 # Navigation & Layout Verification Report
 
+> **Historical (2026-12-11).** The navigation checks remain valid; current project state is in [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
+
 **Date**: 2026-12-11
 **Status**: ✅ Verified in a real browser (headless Chrome 158 via CDP) against the running Vite dev server.
 **Result**: 41/41 checks passed, 0 console/runtime errors.

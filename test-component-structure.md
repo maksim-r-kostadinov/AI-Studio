@@ -1,5 +1,7 @@
 # Component Structure Test Report
 
+> **Historical (2026-12-10).** Superseded by [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md); kept for history.
+
 **Date**: 2026-12-10  
 **Status**: ✅ Components ready for integration
 

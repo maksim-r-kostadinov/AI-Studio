@@ -1,5 +1,7 @@
 # Agent Audit Notes — AI Studio Project
 
+> **Historical note (2026-12-09).** This audit predates the current implementation. As of 2026-12-12, llama.cpp is installed and running, the FastAPI backend is implemented, the migration is verified, and the Qwen2.5-VL-7B vision model is installed and verified. See `docs/PROJECT_STATUS.md` for the current state.
+
 ## Session: 2026-12-09 Initial Development Phase
 
 ### 📊 Project Structure Summary
@@ -15,7 +17,7 @@
 
 #### ⚠️ What's Missing
 - Requirements.txt for Python dependencies
-- Ollama LLM environment (not installed)
+- Vision model + mmproj for llama.cpp (missing at audit time; Qwen2.5-VL-7B was installed on 2026-12-12)
 - Figma design access (403 forbidden on current credentials)
 - GitHub remote connection
 - Cloudflare R2 binding configuration

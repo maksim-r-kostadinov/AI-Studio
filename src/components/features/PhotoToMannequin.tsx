@@ -3,11 +3,11 @@ import type { ChangeEvent } from 'react';
 import type { AvatarMeasurements } from '../../types/body';
 import {
   AIProviderError,
-  OllamaProvider,
+  LlamaCppProvider,
   type AIModelInfo,
   type BodyEstimate,
   type ProviderHealth,
-} from '../../lib/ai/ollama';
+} from '../../lib/ai/llama-cpp';
 import { bodyParametersToMeasurements } from '../../lib/ai/bodyParameters';
 
 export interface PhotoToMannequinProps {
@@ -28,8 +28,8 @@ interface PreparedPhoto {
   originalBytes: number;
 }
 
-const ENDPOINT_STORAGE_KEY = 'ai-studio.ollama-endpoint';
-const MODEL_STORAGE_KEY = 'ai-studio.ollama-model';
+const ENDPOINT_STORAGE_KEY = 'ai-studio.llama-cpp-endpoint';
+const MODEL_STORAGE_KEY = 'ai-studio.llama-cpp-model';
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const readStoredValue = (key: string, fallback: string) => {
@@ -48,13 +48,17 @@ const storeValue = (key: string, value: string) => {
   }
 };
 
+const DEFAULT_LLAMA_CPP_URL = 'http://127.0.0.1:8080';
+
 const defaultEndpoint = () => {
-  const fromEnv = import.meta.env.VITE_OLLAMA_BASE_URL;
-  return readStoredValue(
-    ENDPOINT_STORAGE_KEY,
-    typeof fromEnv === 'string' && fromEnv.trim() !== ''
-      ? fromEnv
-      : 'http://127.0.0.1:11434'
+  const fromEnv = import.meta.env.VITE_LLAMA_CPP_BASE_URL;
+  const stored = readStoredValue(ENDPOINT_STORAGE_KEY, '');
+  // Older builds stored the Ollama port. Ignore it so the field follows the
+  // llama.cpp default instead of silently probing the retired provider.
+  const usableStored = stored.includes(':11434') ? '' : stored;
+  return (
+    usableStored ||
+    (typeof fromEnv === 'string' && fromEnv.trim() !== '' ? fromEnv : DEFAULT_LLAMA_CPP_URL)
   );
 };
 
@@ -169,18 +173,18 @@ export function PhotoToMannequin({
 
   const availability = (() => {
     if (healthState === 'checking') {
-      return { tone: 'info', text: 'Проверяваме локалния Ollama доставчик…' };
+      return { tone: 'info', text: 'Проверяваме локалния llama.cpp доставчик…' };
     }
     if (healthState === 'error') {
       return { tone: 'error', text: healthError };
     }
     if (healthState === 'ok' && models.length === 0) {
-      return { tone: 'warning', text: 'Ollama работи, но няма инсталирани модели.' };
+      return { tone: 'warning', text: 'llama.cpp работи, но няма инсталирани модели.' };
     }
     if (healthState === 'ok' && visionModels.length === 0) {
       return {
         tone: 'warning',
-        text: 'Ollama работи, но няма модел с vision поддръжка. Анализът на снимка е недостъпен; използвайте ръчните размери.',
+        text: 'llama.cpp работи, но няма модел с vision поддръжка. Анализът на снимка е недостъпен; използвайте ръчните размери.',
       };
     }
     if (providerReady) {
@@ -205,7 +209,7 @@ export function PhotoToMannequin({
     setModels([]);
 
     try {
-      const provider = new OllamaProvider({ baseUrl: endpoint });
+      const provider = new LlamaCppProvider({ baseUrl: endpoint });
       const result = await provider.checkHealth(controller.signal);
       if (controller.signal.aborted) return;
       setHealth(result);
@@ -268,7 +272,7 @@ export function PhotoToMannequin({
     setAppliedMessage('');
 
     try {
-      const provider = new OllamaProvider({ baseUrl: endpoint, model: selectedModel });
+      const provider = new LlamaCppProvider({ baseUrl: endpoint, model: selectedModel });
       const result = await provider.analyzePhoto({
         imageBase64: photo.base64,
         mimeType: photo.mimeType,
@@ -302,7 +306,7 @@ export function PhotoToMannequin({
     setTestMessage('');
     setTestRaw('');
     try {
-      const provider = new OllamaProvider({ baseUrl: endpoint, model: selectedModel });
+      const provider = new LlamaCppProvider({ baseUrl: endpoint, model: selectedModel });
       const result = await provider.testStructuredOutput({ measurements });
       setTestState('success');
       setTestMessage(
@@ -329,7 +333,7 @@ export function PhotoToMannequin({
         </p>
         <ol className="ai-photo__steps">
           <li><span>1</span>Снимка с цялото тяло</li>
-          <li><span>2</span>Локален Ollama анализ</li>
+          <li><span>2</span>Локален llama.cpp анализ</li>
           <li><span>3</span>Валидирани мерки</li>
           <li><span>4</span>Процедурен манекен</li>
         </ol>
@@ -421,18 +425,18 @@ export function PhotoToMannequin({
           </div>
 
           <div className="ai-provider-form">
-            <label className="ai-provider-form__label" htmlFor="ai-ollama-endpoint">
-              Локален Ollama адрес
+            <label className="ai-provider-form__label" htmlFor="ai-llama-cpp-endpoint">
+              Локален llama.cpp адрес
             </label>
             <div className="ai-provider-form__row">
               <input
-                id="ai-ollama-endpoint"
+                id="ai-llama-cpp-endpoint"
                 className="ai-provider-form__input"
                 type="url"
                 spellCheck={false}
                 value={endpoint}
                 onChange={(event) => setEndpoint(event.target.value)}
-                placeholder="http://127.0.0.1:11434"
+                placeholder={DEFAULT_LLAMA_CPP_URL}
                 disabled={healthState === 'checking'}
               />
               <button
@@ -445,11 +449,11 @@ export function PhotoToMannequin({
               </button>
             </div>
 
-            <label className="ai-provider-form__label" htmlFor="ai-ollama-model">
+            <label className="ai-provider-form__label" htmlFor="ai-llama-cpp-model">
               Модел
             </label>
             <select
-              id="ai-ollama-model"
+              id="ai-llama-cpp-model"
               className="ai-provider-form__select"
               value={selectedModel}
               onChange={(event) => handleModelChange(event.target.value)}
@@ -469,7 +473,7 @@ export function PhotoToMannequin({
 
             {health && (
               <p className="ai-provider-form__meta">
-                Ollama {health.version} · {models.length} модела · {visionModels.length} с
+                llama.cpp {health.version} · {models.length} модела · {visionModels.length} с
                 vision · {health.latencyMs} мс
               </p>
             )}
@@ -588,9 +592,9 @@ export function PhotoToMannequin({
             )}
             {testRaw && <pre className="ai-diagnostics__raw">{testRaw}</pre>}
             <p className="ai-diagnostics__note">
-              Provider: директно Ollama HTTP API. Adapterът на порт 8765 не се използва.
-              За производство е предвиден отделен доставчик; локалният адрес не се
-              публикува.
+              Provider: директно llama.cpp OpenAI-съвместимо HTTP API (/v1). За анализ на
+              снимка е нужен vision модел с mmproj; текстовите модели могат да минат само
+              JSON теста. Локалният адрес не се публикува.
             </p>
           </details>
         </div>

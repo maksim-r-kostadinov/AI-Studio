@@ -1,170 +1,160 @@
-# Project Status - AI Studio
+﻿# Project Status - AI Studio
 
-## Current State: ✅ PHASE 3 — FIGMA AI STUDIO WORKSPACE IMPLEMENTED & BROWSER-VERIFIED (2026-12-11)
+## Current state: VLM installed and verified; audit blockers fixed; deployment preparation complete (2026-12-12)
 
-## Phase 3 — Figma AI Studio workspace (2026-12-11)
+### Status summary
 
-### Scope
-- Recreated the Figma AI Studio workspace inside the existing app shell on the **Dashboard route only**. Header, sidebar and the Projects/Analytics/Settings pages are unchanged.
-- Figma node `1:1233` was used read-only as a visual reference. **No Figma assets, photographs or exported files were downloaded or reused.** Garment thumbnails, the footer mark and the avatar are produced by project code.
+| Area | Status |
+|---|---|
+| Frontend build | `tsc -b --force` 0 errors; `npm run lint` 0 errors; `npm run build` succeeds |
+| Dashboard in browser | Headless Chrome 158 at `localhost:5173/#/dashboard`; 0 console errors |
+| Photo workflow (UI) | Real JPEG upload -> analysis -> measurements in 46.2 s; model `qwen2.5-vl-7b`, schema v1 |
+| llama.cpp | Qwen2.5-VL-7B Q4_K_M + F16 mmproj; `/props` reports `vision: true`; repeated requests healthy |
+| Backend | Running on repaired `backend/.venv` (Python 3.12.10, requests/Pillow present); port 8000 |
+| Upload API | Local storage verified (upload/serve/delete); content validation and `nosniff` verified |
+| Workers dry run | `npx wrangler deploy --dry-run` passes (7 assets, 2.51 KiB Worker) |
+| Actual deployment | Not performed - no public backend, no deploy approval |
+| Try-on image generation | Not implemented: `/generate/tryon` returns HTTP 501 |
+| Real 3D reconstruction | Not implemented: `/avatar/{id}/generate-mesh` returns a procedural placeholder |
 
-### Implemented
-- 64px workspace toolbar with working actions: `Моите размери`, `Нова визия`, `Как да се снимам?`, a labelled static demo balance (`5 кредита`) and `Гардероб (n)` scroll link.
-- Three-view viewer (back/profile/front) rendered by three synchronized Three.js cameras from one procedural mannequin. Zoom in/out, `Преди/След` toggle, rotation slider, pointer drag and arrow-key rotation; WebGL fallback message.
-- Procedural garments (jacket, jeans, blouse) with an exclusive top slot; worn state is reflected in both the wardrobe and the mannequin.
-- Wardrobe card: three original inline-SVG thumbnails, filter popover (all/worn/available), per-item menu (wear/remove), honest add-garment dialog and restore of removed demo items.
-- Measurements dialog: five validated fields; saves into session state and rescales the mannequin.
-- Page-level brand footer with demo notices for unavailable legal/social links and newsletter demo status. The global shell footer is suppressed on Dashboard only through the new `Layout` `showFooter` prop.
-- No fake persistence or credit spending: the add-garment dialog states that uploads are not connected.
+### VLM installation and verification
 
-### Verification (fresh dev server + headless Chrome 158 via CDP)
-- `npx tsc -b --force`: **0 errors**. `npx oxlint`: **0 errors** (1 warning: `set-state-in-effect` for the WebGL fallback). `npx vite build`: **success** (client 818.08 kB JS / 29.91 kB CSS; warning: chunk >500 kB due to Three.js).
-- 1440×900: shell preserved (header 68px, sidebar 280px); toolbar 64px; viewer 628×508; wardrobe 444×508; document scrollWidth 1432 ≤ 1440; three WebGL canvases with no lost context; **0 console errors**.
-- Interactions verified programmatically: slider rotation (rendered canvas pixels changed), drag rotation 45°, keyboard rotation 37°, zoom limits, before/after, wear/remove, filter (1 result for worn), remove + restore (count 3→2→3), measurements dialog save, tips/add dialogs, footer newsletter/legal notices.
-- Navigation regression: Projects/Analytics/Settings still render the shell footer; Dashboard hides it; hash routes and headings correct; 0 console errors.
-- Responsive: 768×1024, 390×844, 320×700 — single-column workspace, no horizontal overflow, dialogs fit the viewport (390: 352×545; 320: 282×515), filter popover inside the viewport.
-- Known limitations: the mannequin is a stylized procedural placeholder, not a photoreal body; measurement-based remodelling is approximate; wardrobe data is static; remove/restore is session-only; photo upload/try-on generation, credits and persistence are not implemented; Log in remains a placeholder.
+Downloaded with user approval into
+`E:\AI Models\llama.cpp\models\Qwen2.5-VL-7B-Instruct-GGUF`:
 
-## Phase 2 — Page Visual Consistency (2026-12-11)
+| File | Bytes |
+|---|---|
+| `Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf` | 4,683,072,032 |
+| `mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf` | 1,354,162,912 |
 
-### Approach
-- Kept the hand-written utility CSS in `src/design-system/main.css`; **no Tailwind added** (Decision 011). The 82 utility classes used by JSX but missing from CSS were implemented against the existing tokens.
-- Normalized spacing utilities to a 4px grid: `p-6` = 24px on all sides, margins 4/8/12/16/24/32; below 640px, cards and the main area use 16px padding.
-- Added the `--color-primary-50…900` purple ramp and fixed low-contrast utilities: `text-primary-600/700`, `text-gray-400`, `text-green-600/700`, `text-success` (#2F7A26), `text-error` (#C62828), header gear icon.
-- Replaced the arbitrary Tailwind grid template on all four pages with semantic `.page-grid`: one column below 1280px, content + 352px rail at ≥1280px (`minmax(0,1fr) minmax(0,22rem)`, `align-items:start`, `min-width:0` guards). Avoids a crushed content column beside the 280px sidebar at 1024px.
-- Stat/project cards: `grid-cols-1` → `lg:grid-cols-3` (three columns only when space allows).
-- Added missing states/utilities: hover/focus/disabled variants, group-hover, status badge colors, alpha fills (`bg-white/50`, `bg-purple-light/…`), `whitespace-nowrap`/`shrink-0` for badges, responsive project-card action buttons (`flex-col sm:flex-row lg:flex-col`).
-- Analytics placeholder now uses `.growth-preview` (token gradient) instead of undefined Tailwind gradient classes.
-- Global `a { color: inherit; text-decoration: none }` reset. `.border-b`/`.border-t` now set only the intended side (an earlier fix had produced 3px borders on the other sides).
-- Cleared `node_modules/.vite` and forced re-optimization after a stale Vite CSS transform was observed before final verification.
+Working server configuration (`llama-server` `b13171-88405c1af`):
 
-### Verification (fresh dev server + headless Chrome 158 via CDP)
-- `npx tsc -b --force`: **0 errors**. `npx oxlint`: **0 errors**. `npx vite build`: **success** (client 254.97 kB JS / 14.11 kB CSS).
-- Navigation regression suite: **41/41 passed**, 0 console/runtime errors (header/sidebar nav, hash routes, back/forward, refresh, mobile drawer).
-- Phase 2 layout suite: **135/135 passed**, 0 console errors — all four pages at 1440×900, 768×1024, 390×844 and 320×700.
-- At 1440: `.page-grid` = 2 columns, 24px gap; rail 352px; content ≥560px; stat grids 3 columns; every `.card` has background, 1px border, radius, shadow and 24px padding; h1 24px, subtitle 14px; no horizontal overflow.
-- At 768 / 390 / 320: single-column grid, stat grid stacked, 24px desktop / 16px mobile card padding; document scrollWidth ≤ viewport on every page; no element crosses the `main` bounds.
-- Interactions re-verified after restyling: Projects hover border → primary-500, card action buttons stack, status badge single-line; Avatar Editor tabs + scale slider + honestly disabled upload button; Settings checkbox toggles; footer legal links show at ≥640px and hide on mobile; sidebar “Share link/zoom” rows no longer underlined.
-- Screenshots reviewed: 1440 Dashboard/Projects/Analytics/Settings, 768 Settings, 390 Dashboard (closed + drawer), 320 Analytics.
+```text
+--device SYCL0 --n-gpu-layers 24 --ctx-size 8192 --image-max-tokens 1280
+--no-mmproj-offload --parallel 1 --flash-attn off --jinja --no-warmup
+--alias qwen2.5-vl-7b --host 127.0.0.1 --port 8080
+```
 
-### Remaining limitations (honest)
-- Log in is still a non-functional placeholder (no authentication).
-- Footer legal/share/social links are placeholder `#` anchors.
-- Dashboard drop zone is visual-only (no file handling).
-- Projects Edit / New / Import / Analysis actions call `alert()` placeholders; “View Details” only scrolls to the card. “View Documentation” and support links are placeholder anchors.
-- Avatar Editor image upload button is intentionally disabled (no backend); tabs, measurement inputs and scale slider are interactive.
-- All data is static demo data; no backend, persistence, R2 storage, or Three.js integration yet.
+Verification evidence:
 
-## Navigation / Layout Repair — Verified Session (2026-12-11)
+- Direct llama.cpp request: HTTP 200, 71.8 s, 1,768 prompt tokens, 51 output tokens, 14.6 tok/s generation.
+- Four consecutive vision requests (color, scene, JSON measurements, orientation): all HTTP 200, ~73-77 s each; `/health` and `/props` still healthy afterwards.
+- Backend estimate: HTTP 200 in 72.9 s (first run) and 45.4 s (restarted backend), returning plausible measurements.
+- Browser end-to-end: 46.2 s, `qwen2.5-vl-7b`, zero console errors. Later repeated runs were faster (2.7-5.2 s) because llama.cpp reused the prompt cache; generated values still varied.
 
-### Root causes found
-- Every page rendered its own `Layout` inside App's `Layout` → duplicate headers/sidebars/footers, and the inner Layouts had no navigation callbacks.
-- App never passed `activeTab`/`onTabChange` to Layout → Header buttons invoked an undefined callback (dead). Sidebar appeared to work only because it has a CustomEvent fallback.
-- The project does **not** use Tailwind; layout-critical classes (`md:static`, `translate-x-0`, `md:flex-row`, `h-[68px]`, `text-white`, `bg-purple-600/700/800`, …) were undefined. The sidebar stayed `fixed` at every breakpoint (overlapping content), and header nav/brand text inherited the body purple on the purple header.
-- Header rendered `BUILD YOUR {title}` → "BUILD YOUR AI Studio"; intended branding is "BUILD YOUR STYLE".
-- No mobile menu toggle existed (the old Sidebar hamburger had no handler and sat in the content flow).
+**Stability caveat**: the first configuration (16,384 context with the mmproj
+offloaded to the GPU) crashed the Intel Level Zero driver with
+`UR_RESULT_ERROR_DEVICE_LOST` after four consecutive vision requests. The
+reduced configuration above (smaller context, projector on CPU, capped image
+tokens) has remained stable. Windows logged a display-driver reset at the time
+of the crash.
 
-### Fixes
-- App is the single navigation owner; `activeTab` + `onTabChange` flow through Layout → Header/Sidebar. Removed all page-level Layout wrappers.
-- Added hash routing (`#/dashboard`, `#/projects`, `#/analytics`, `#/settings`) supporting direct links, refresh, back/forward and history entries.
-- Added real shell/drawer CSS in `src/design-system/main.css`: desktop sidebar is in-flow/sticky; mobile drawer is off-canvas with overlay, close button, Escape, nav-auto-close, scroll lock and ARIA (`aria-expanded`, `aria-controls`, `aria-current`).
-- Corrected branding to BUILD YOUR STYLE; fixed missing white/purple contrast utilities.
-- Footer moved into normal document flow (no longer fixed over content).
+**Accuracy caveat**: the 7B model returned valid JSON and plausible values but
+described the full-body test photo as "from the waist up". Measurements are
+approximate estimates and are labelled as such in the UI.
 
-### Browser verification (headless Chrome 158 via CDP, running dev server)
-- **41/41 checks passed, 0 console/runtime errors.**
-- Verified: header nav clicks, Settings gear, sidebar nav, active states, back/forward, refresh persistence, direct URLs.
-- Desktop 1440×900 geometry: header 68px; `main.top = 68`; `aside.right = main.left = 280`; footer below content.
-- Mobile 390×844: hamburger opens/closes drawer, overlay click closes, Escape closes, drawer nav works and closes, scroll lock applied/released, no header overflow at 390/320.
-- Screenshots reviewed: desktop Settings, mobile drawer open, mobile closed.
+### Fixes completed in this round
 
-### Known limitations (at the time of the navigation repair)
-- Log in is a non-functional placeholder (no authentication).
-- Footer legal links, share link and social buttons are placeholders.
-- ~~Page-level Tailwind-style utility classes were undefined~~ — **resolved in Phase 2 above**.
+- **Frontend upload flow** (`useImageUpload`, `UploadPanel`): sends real
+  multipart `File` data, checks `response.ok`, returns success correctly.
+- **Backend uploads**: anchored storage to `backend/uploads`, shared
+  `UPLOAD_DIR`, R2 public URL support, generated safe filenames, JPEG/PNG/
+  WebP/GIF allowlist, Pillow format/decode validation, `nosniff` on served
+  files, path-traversal checks on upload, serving, and deletion. An empty
+  `UPLOAD_DIR` now falls back to `backend/uploads` instead of the process
+  working directory.
+- **Avatar asset security**: `asset_type` is restricted to `mesh`, `texture`,
+  or `garment`; stored filenames use fixed prefixes; upload, generated-mesh,
+  and delete paths are resolved and verified to stay inside
+  `backend/uploads/avatars`. Unknown types return 400.
+- **Backend estimation**: server-side image downscale/re-encode (max 1024 px,
+  JPEG q86) before VLM input; honest `422`/`503`/`502` errors; `400` for
+  undecodable images; CORS `allow_credentials=False`.
+- **Environment**: repaired `backend/.venv` (Python 3.12.10) and installed
+  `requirements.txt` including `requests` and Pillow; backend now runs from the
+  venv.
+- **Deployment**: rewrote `worker/index.ts` as a same-origin `/api/*` and
+  `/uploads/*` proxy gated by `BACKEND_URL`; fixed `wrangler.jsonc`; removed
+  the invalid `wrangler.static.jsonc`; rewrote `.github/workflows/deploy.yml`
+  with lint/type-check/build at the repository root. Deployment stays manual.
+- **Docs**: rewrote `README.md`; added `.env.example`, `.dev.vars.example`,
+  and `backend/.env.example`; updated this file, `MODEL_RECOMMENDATIONS.md`,
+  and `DECISIONS.md`.
+- **Git hygiene**: `.gitignore` now covers Python venvs/caches/uploads and
+  local agent notes. 2,301 `backend/.venv` entries, tracked bytecode, and the
+  local agent note were removed from the index while preserving the local
+  environment. No credentials or tokens were found in tracked files.
 
-## Completed Work (Session)
+### Current local runtime
 
-### Design System
-- [x] Created `src/design-system/tokens.ts` with Figma color palette
-- [x] Updated `src/design-system/main.css` with proper spacing utilities and fixed decimal CSS class naming
+| Service | Address | Notes |
+|---|---|---|
+| Frontend (Vite dev) | `http://localhost:5173` | Running with the Cloudflare Vite plugin |
+| Backend (FastAPI) | `http://127.0.0.1:8000` | Running on `backend/.venv` (Python 3.12.10) |
+| llama.cpp | `http://127.0.0.1:8080` | Qwen2.5-VL-7B Q4_K_M, SYCL0, 24 layers, 8192 ctx |
+| Ollama | `http://127.0.0.1:11434` | Still installed for the coding agent; unused by the app |
 
-### Components
-- [x] Header component with correct SVG logo ("B" character path from Figma) and Permanent Marker font for title
-- [x] Footer component added to Header.tsx exports
-- [x] Layout wrapper combining Header, main content area, and Footer
-- [x] Sidebar navigation component with purple palette styling
+### Verification snapshot
 
-### Pages
-- [x] Dashboard.tsx rewritten to use Layout wrapper instead of nested div/main tags
-- [x] Removed unused imports (Footer)
-- [x] Fixed JSX tag mismatches by restructuring component composition
-- [x] Fixed stat cards alignment - proper grid layout with repeat(3,minmax(0,1fr)) columns
-- [x] Centered main content area using container and max-width
-- [x] Improved button contrast in Header (Log in button uses purple-600 instead of purple-800)
-- [x] Updated header settings icon text color from gray-200 to gray-300 for better contrast
-- [x] Updated footer copyright text color from gray-300 to gray-200
-- [x] Updated footer links (Privacy, Terms, Contact) text color from gray-300 to gray-200
-- [x] Header.tsx: Fixed header body interference by reducing height from 72px to 68px and adding top padding
-- [x] Header.tsx: Changed all navigation link text colors to white (text-gray-200 → text-white)
-- [x] Header.tsx: Removed hover:text-purple-300 from nav buttons - now stays white on both states for better contrast on purple background
-- [x] Header.tsx: Changed logo SVG fill from #E0CBF5 (light purple) to #FFFFFF (white) for WCAG AA compliant contrast ratio
-- [x] Header.tsx: Changed settings icon color to gray-400 (was gray-300)
-- [x] Header.tsx: Changed footer links to gray-400 with hover:text-white
-- [x] Header.tsx: Added "BUILD YOUR" text in Bebas Neue font above logo title (Permanent Marker)
-- [x] Header.tsx: Fixed navigation buttons - added underline hover effect connecting them properly
-- [x] Header.tsx: Removed justify-center from main content area to fix button spacing
-- [x] Header.tsx: Reduced main section padding-top from 72px to 68px for better header overlap
-- [x] Settings.tsx created with functional settings UI (Account, Notifications, About, Support)
-- [x] Analytics.tsx created with metrics, charts, traffic sources, growth overview
-- [x] Projects.tsx created with project cards, upload zone, template gallery
+| Check | Result |
+|---|---|
+| `npx tsc -b --force` | Exit 0 |
+| `npm run lint` | Exit 0 |
+| `npm run build` | Exit 0 (836.49 kB chunk budget warning only) |
+| `npx wrangler deploy --dry-run` | Exit 0; `BACKEND_URL` binding present and empty |
+| Browser photo analysis | 200-equivalent success, 46.2 s, 0 console errors |
+| Valid PNG/JPEG upload | 200; serve 200 with `nosniff`; delete 200 |
+| HTML bytes as `image/png` | 400 |
+| SVG and text uploads | 400 |
+| Path traversal on `/uploads/` | 404 |
+| Avatar `asset_type` traversal / unknown types | 400; no file created outside `uploads/avatars` |
+| Avatar asset delete with unsafe stored filename | unsafe entries skipped; outside file untouched |
+| Empty and unset `UPLOAD_DIR` | Both resolve to `backend/uploads` |
+| Security regression suite | 11/11 passed (`backend/tests/test_security_regressions.py`) |
+| Invalid image to estimate | 400 |
+| Real image to estimate | 200, valid measurements |
+| Repeated VLM requests | HTTP 200; server healthy afterwards |
+| Current backend smoke suite | 16/16 passed; real photo estimate 200 in 2.6 s with prompt cache |
+| Repository cleanup | 2,301 venv entries and tracked bytecode untracked; local venv preserved; no secrets found |
 
-### Build & Dev Server
-- [x] TypeScript compilation passes without errors
-- [x] Vite build succeeds in ~1.75s
-- [x] Dev server running on http://localhost:5173
+### Known limitations
 
-## Visual Verification ✅
-Screenshot confirms all components rendering correctly:
-- Header with purple background, logo, navigation menu
-- Dashboard stats cards properly aligned in 3-column grid (Total Views, Avg Session, Conversion Rate)
-- Traffic Sources bar chart (Direct 45%, Social 30%, Organic Search 25%)
-- Recent Activity feed
-- Upload Assets drop zone
-- Suggested Templates (Social Post, Blog Header, Product Banner)
-- Footer with Privacy/Terms/Contact links
-- All buttons have improved text contrast with backgrounds
-- New pages created: Settings, Analytics, Projects
+- CatVTON (try-on) and TripoSR (3D) are selected but not installed; their
+  downloads still require approval. Try-on returns 501 and the mesh is a
+  procedural placeholder.
+- The avatar registry is in memory and resets when the backend restarts.
+- `UploadPanel`/`useImageUpload` exists and was fixed, but is not mounted on a
+  page yet; the upload API was verified with direct HTTP tests.
+- Deployed AI features cannot reach a visitor's local llama.cpp. Photo analysis
+  needs a user-provided CORS-enabled endpoint; the Worker proxies only the
+  optional FastAPI backend.
+- `BACKEND_URL` is empty in `wrangler.jsonc`; no public backend is configured.
+- No deployment was performed.
+- `backend/.venv` and Python bytecode were removed from Git tracking on
+  2026-12-12; the local venv remains on disk and is ignored. Recreate it with
+  `pip install -r backend/requirements.txt` if needed.
+- All migration, VLM, cleanup, and deployment changes are uncommitted (`HEAD`
+  is still `d16d16c`); commit is pending explicit approval.
 
-## Build Verification ✅
-- TypeScript compilation passes without errors
-- Vite build succeeds in ~1.9s
-- Client bundle: 227KB JS / 6.3KB CSS (gzipped: 71KB / 2MB)
-- No production deployment artifacts generated yet
+### Next steps
 
-## Next Steps
-- [x] Implement client-side navigation (hash routing + callback API, CustomEvent fallback)
-- [x] Build interactivity for projects page (file upload zone, project cards)
-- [x] Implement avatar editor component placeholder canvas
-- [x] Fix TypeScript compilation errors (unused variable cleanup)
-- [ ] Set up deployment pipeline and production configuration:
-  - [ ] Generate static assets from wrangler publish to Cloudflare R2
-  - [ ] Configure R2 bucket for production storage
-  - [ ] Set up Cloudflare Workers deployment pipeline
-- [ ] GitHub integration:
-  - [ ] Create .github/workflows/deploy.yml workflow
-  - [ ] Add CI/CD workflow for automated builds and deployments
-- [x] Final testing checklist:
-  - [x] Verify header text colors consistent across all pages (browser-verified white on purple)
-  - [x] Test "BUILD YOUR STYLE" branding visibility in Header (browser-verified)
-  - [x] Confirm navigation active/hover underline works (active state browser-verified)
-  - [x] Check all page layouts with the single Layout wrapper (shell geometry verified)
-  - [ ] Test Avatar Editor component modes (3D, camera, measurements)
-  - [ ] Verify Three.js integration can be added later if needed
+1. Approve downloading CatVTON + SD 1.5 inpainting weights and TripoSR weights;
+   create a separate PyTorch environment.
+2. Validate PyTorch XPU on the installed Arc driver; fall back to CPU if needed.
+3. Implement CatVTON for `POST /generate/tryon` and TripoSR for
+   `/avatar/{id}/generate-mesh`, replacing placeholder/honest-501 behavior.
+4. Wire the frontend upload flow to `POST /upload/image` on a real page.
+5. Decide how deployed visitors get a llama.cpp endpoint (user-configured,
+   remote CORS-enabled, or a proxied GPU service); the current deployment is
+   static UI only.
+6. Review the cleanup diff, commit after approval, then configure `BACKEND_URL`
+   and deploy after separate approval.
 
-## Status: ✅ NAVIGATION + PHASE 2 STYLING BROWSER-VERIFIED — NEXT: REAL UPLOAD/BACKEND WORK
+---
 
-- **Current Build**: Last build successful at 2026-12-11 (tsc 0 errors, oxlint 0 errors, vite build OK)
-- **Dev Server**: http://127.0.0.1:5173 (running)
-- **Production Bundle**: Available in `dist/` folder for deployment
-- **Checkpoint**: Phase 2 frontend committed 2026-12-11; unrelated backend/infra/config changes remain uncommitted
+## Historical milestones
+
+- **Phase 3** (`8ebe9a4`): Figma-derived AI Studio workspace on the Dashboard route; procedural Three.js mannequin; client-side state only.
+- **Phase 4** (`d16d16c`): measurement/upload/photo components, AI abstraction layer, backend route stubs, CI and static deployment drafts.
+- **2026-12-12**: corrected the incomplete llama.cpp migration, repaired backend routes, added honest failure semantics, selected CatVTON/TripoSR, and verified frontend + backend behavior.
+- **2026-12-12**: installed and verified Qwen2.5-VL-7B, stabilized the llama.cpp configuration after an Intel Level Zero crash, validated uploads, and prepared (but did not perform) Workers deployment.

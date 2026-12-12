@@ -20,9 +20,9 @@ const boundsFor = (key: keyof AvatarMeasurements) => {
 };
 
 /**
- * JSON Schema passed to Ollama's structured-output `format` parameter. The
- * same bounds are enforced again in the browser; model output is never
- * trusted and is never executed.
+ * JSON Schema passed to llama.cpp's `response_format` parameter. The same
+ * bounds are enforced again in the browser; model output is never trusted
+ * and is never executed.
  */
 export const BODY_PARAMETERS_JSON_SCHEMA = {
   type: 'object',

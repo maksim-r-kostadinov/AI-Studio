@@ -1,0 +1,12 @@
+# AI Studio Backend Dependencies
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+pydantic>=2.5.0
+requests>=2.31.0
+pillow>=10.0.0
+
+# Optional: only needed when USE_R2=true
+boto3>=1.34.0
+
+# llama-cpp-python removed - the backend communicates with llama.cpp over HTTP

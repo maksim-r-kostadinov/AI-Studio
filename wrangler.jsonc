@@ -1,40 +1,31 @@
 /**
- * Cloudflare Workers Configuration for AI Studio
+ * Cloudflare Workers configuration for AI Studio.
  * https://developers.cloudflare.com/workers/wrangler/configuration/
+ *
+ * `npm run build` produces the browser bundle plus the Worker in dist/, and
+ * the Cloudflare Vite plugin supplies the final asset directory at deploy
+ * time. Do not set `assets.directory` here.
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "ai-studio-worker",
-	"main": "worker/index.ts",
-	"compatibility_date": "2026-12-10",
-	"assets": {
-		"directory": "./dist",
-		"not_found_handling": "single-page-application"
-	},
-	"observability": {
-		"enabled": true,
-		"log_format": "json",
-		"durations": "ms"
-	},
-	"upload_source_maps": true,
-	"vars": {
-		// Backend API endpoint (update with production URL)
-		"BACKEND_URL": "http://localhost:8000"
-	}
-	/**
-	 * R2 Bucket Bindings for object storage
-	 */
-	/* Uncomment after configuring in wrangler.toml or environment variables:
-	"r2_buckets": [
-		{
-			"binding": "STORAGE_BUCKET",
-			"bucket_name": "ai-studio-uploads",
-			"path": "./uploads"
-		}
-	]
-	*/
-	/**
-	 * Environment Variables (use wrangler secret env for production secrets)
-	 */
-	// Alternative: use wrangler.toml with env variables section
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-studio-worker",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/uploads/*"]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "upload_source_maps": true,
+  "vars": {
+    /**
+     * Public origin of the optional FastAPI backend, for example
+     * "https://api.example.com". Leave empty to disable the /api and
+     * /uploads proxy. A localhost URL here cannot be reached by deployed
+     * Workers; local development talks to 127.0.0.1 directly.
+     */
+    "BACKEND_URL": ""
+  }
 }

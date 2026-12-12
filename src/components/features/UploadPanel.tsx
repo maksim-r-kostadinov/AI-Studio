@@ -13,9 +13,9 @@ export const UploadPanel: React.FC<{ onImagesAdded: (images: File[]) => void }> 
     e.preventDefault();
     
     const filesFromDrag = Array.from(e.dataTransfer.files || []);
-    await handleFileChange(filesFromDrag.map(f => ({...f, item: f})));
+    const uploaded = await handleFileChange(filesFromDrag);
     
-    if (filesFromDrag.length > 0 && !error) {
+    if (uploaded && filesFromDrag.length > 0) {
       setFiles(prev => [...prev, ...filesFromDrag]);
       onImagesAdded(filesFromDrag);
     }
@@ -30,10 +30,11 @@ export const UploadPanel: React.FC<{ onImagesAdded: (images: File[]) => void }> 
         multiple
         onChange={async (e) => {
           const filesFromFileInput = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
           if (filesFromFileInput.length > 0) {
-            await handleFileChange(filesFromFileInput.map(f => ({...f, item: f})));
+            const uploaded = await handleFileChange(filesFromFileInput);
             
-            if (!error) {
+            if (uploaded) {
               setFiles(prev => [...prev, ...filesFromFileInput]);
               onImagesAdded(filesFromFileInput);
             }

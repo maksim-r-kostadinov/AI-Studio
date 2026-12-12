@@ -17,7 +17,7 @@ The application should allow users to:
 - Frontend: React + TypeScript + Vite
 - 3D: Three.js
 - Backend: Python + FastAPI
-- Local LLM: Ollama
+- Local LLM: llama.cpp
 - Coding agent: OpenCode
 - Version control: Git + GitHub
 - Deployment: Cloudflare Workers
@@ -92,15 +92,15 @@ Before starting substantial work:
 3. Inspect the relevant source files.
 
 After substantial work:
-1. Update PROJECT_STATUS.md.
+1. Update docs/PROJECT_STATUS.md.
 2. Record important architectural decisions in DECISIONS.md.
 3. Record unfinished work and known issues.
 4. Never claim that a file or external service was updated unless verified.
 
 ## AI model rules
 
-- Use local Ollama models by default.
-- Prefer Qwen3.5 9B when resources permit.
+- Use local llama.cpp models by default.
+- Prefer the installed Qwen2.5-VL-7B for vision/photo tasks; Qwen3.5 9B is optional for text-only work when resources permit.
 - Never assume GPU acceleration is working; verify it.
 - Do not download large AI models without approval.
 - Distinguish coding LLMs from image-generation and computer-vision models.
@@ -135,7 +135,7 @@ Before starting substantial work:
 4. Inspect only relevant source files based on the task at hand.
 
 After substantial work:
-1. Update PROJECT_STATUS.md with completed tasks and next steps.
+1. Update docs/PROJECT_STATUS.md with completed tasks and next steps.
 2. Record important architectural decisions in DECISIONS.md.
 3. Document unfinished work, known issues, or blockers.
 4. Never claim that a file or external service was updated unless verified by the output.

@@ -1,5 +1,9 @@
 # AI Studio - Project Status
 
+> **Historical (2026-12-10).** This early design-system report is superseded by
+> [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md), which reflects the current
+> llama.cpp/VLM implementation and verified test state. It is kept for history.
+
 ## Completed Work
 
 ### Design System Implementation

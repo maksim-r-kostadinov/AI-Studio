@@ -1,0 +1,4 @@
+# Local Cloudflare Worker proxy target used by `npm run dev`.
+# Copy to `.dev.vars` (gitignored). In production set vars.BACKEND_URL in
+# wrangler.jsonc instead; a localhost URL cannot be reached by deployed Workers.
+BACKEND_URL=http://127.0.0.1:8000
