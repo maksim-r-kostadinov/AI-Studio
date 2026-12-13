@@ -5,11 +5,16 @@
 
 ## Git baseline and working tree
 
-- Branch: `master`
-- HEAD: the Phase 0/1 hardening commit
-  `feat: harden worker and static demo security` (2026-12-13)
+- Branch: `main` (renamed from `master` to match the GitHub default)
+- Baseline commit: `f5b0be9` — the Phase 0/1 hardening commit
+  `feat: harden worker and static demo security` (2026-12-13).
+- `main` and `origin/main` contain this baseline plus documentation updates.
 - `8ebe9a4` is an ancestor of HEAD.
-- No Git remote is configured, so GitHub Actions has not run for this checkout.
+- Remote: `origin` → https://github.com/maksim-r-kostadinov/AI-Studio
+  (public repository).
+- `main` was pushed on 2026-12-13, and local `main` tracks `origin/main`.
+- GitHub Actions run `49123179025` completed successfully (frontend and
+  backend jobs). CI lints, type-checks, tests, and builds; it does not deploy.
 - The working tree is clean except for untracked local `test/` content.
 
 Tracked modifications present at the start of Phase 0 (user security work,
@@ -27,8 +32,8 @@ Untracked at the start of Phase 0 (user/local artifacts, not deleted):
 - `test/` (still untracked)
 
 Phase 0 and Phase 1 were committed together on 2026-12-13 after explicit
-approval. No reset, clean, deployment, or push was performed; the repository
-has no remote. Phase 1 modified `src/App.tsx`, `src/pages/Dashboard.tsx`,
+approval and pushed to `origin/main`. No reset, clean, or deployment was
+performed. Phase 1 modified `src/App.tsx`, `src/pages/Dashboard.tsx`,
 `src/components/features/Layout.tsx`, `src/components/features/Sidebar.tsx`,
 `src/components/features/PhotoToMannequin.tsx`,
 `src/design-system/main.css`, `index.html`, `package.json`, `README.md`, and

@@ -4,12 +4,13 @@
 
 > **Current-state correction (2026-12-13)**: the historical status sections
 > below are superseded where they conflict with the verified repository state.
-> The Phase 0/1 hardening and static-demo work is committed (2026-12-13) as
-> `feat: harden worker and static demo security`; only untracked local `test/`
-> content remains; `wrangler.jsonc` is the only Wrangler configuration; the
-> project deploys Workers Static Assets, not Pages; `BACKEND_URL` is empty; no
-> deployment has been performed; and CI (`.github/workflows/ci.yml`) only
-> lints, type-checks, tests, and builds. See `docs/PROJECT_STATUS.md` for the
+> The Phase 0/1 hardening and static-demo work is committed and pushed
+> (2026-12-13) to the public `AI-Studio` repository on `main`; only untracked
+> local `test/` content remains; `wrangler.jsonc` is the only Wrangler
+> configuration; the project deploys Workers Static Assets, not Pages;
+> `BACKEND_URL` is empty; no deployment has been performed; and CI
+> (`.github/workflows/ci.yml`) only lints, type-checks, tests, and builds (the
+> first GitHub Actions run passed). See `docs/PROJECT_STATUS.md` for the
 > authoritative current state and remaining blockers.
 
 ## Decision 001 — Local-first development
