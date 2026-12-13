@@ -1,160 +1,269 @@
-﻿# Project Status - AI Studio
+﻿# AI Studio - Project Status
 
-## Current state: VLM installed and verified; audit blockers fixed; deployment preparation complete (2026-12-12)
+**Last updated:** 2026-12-13
+**Status:** local/demo workspace; **not production ready**.
 
-### Status summary
+## Git baseline and working tree
 
-| Area | Status |
-|---|---|
-| Frontend build | `tsc -b --force` 0 errors; `npm run lint` 0 errors; `npm run build` succeeds |
-| Dashboard in browser | Headless Chrome 158 at `localhost:5173/#/dashboard`; 0 console errors |
-| Photo workflow (UI) | Real JPEG upload -> analysis -> measurements in 46.2 s; model `qwen2.5-vl-7b`, schema v1 |
-| llama.cpp | Qwen2.5-VL-7B Q4_K_M + F16 mmproj; `/props` reports `vision: true`; repeated requests healthy |
-| Backend | Running on repaired `backend/.venv` (Python 3.12.10, requests/Pillow present); port 8000 |
-| Upload API | Local storage verified (upload/serve/delete); content validation and `nosniff` verified |
-| Workers dry run | `npx wrangler deploy --dry-run` passes (7 assets, 2.51 KiB Worker) |
-| Actual deployment | Not performed - no public backend, no deploy approval |
-| Try-on image generation | Not implemented: `/generate/tryon` returns HTTP 501 |
-| Real 3D reconstruction | Not implemented: `/avatar/{id}/generate-mesh` returns a procedural placeholder |
+- Branch: `master`
+- HEAD: the Phase 0/1 hardening commit
+  `feat: harden worker and static demo security` (2026-12-13)
+- `8ebe9a4` is an ancestor of HEAD.
+- No Git remote is configured, so GitHub Actions has not run for this checkout.
+- The working tree is clean except for untracked local `test/` content.
 
-### VLM installation and verification
+Tracked modifications present at the start of Phase 0 (user security work,
+preserved and included in the commit):
 
-Downloaded with user approval into
-`E:\AI Models\llama.cpp\models\Qwen2.5-VL-7B-Instruct-GGUF`:
+- `backend/api/routes/avatar.py`
+- `backend/api/routes/tryon.py`
+- `backend/api/routes/upload.py`
+- `docs/PROJECT_STATUS.md`
+- `worker/index.ts`
 
-| File | Bytes |
-|---|---|
-| `Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf` | 4,683,072,032 |
-| `mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf` | 1,354,162,912 |
+Untracked at the start of Phase 0 (user/local artifacts, not deleted):
 
-Working server configuration (`llama-server` `b13171-88405c1af`):
+- `TEMP/` (ignored)
+- `test/` (still untracked)
 
-```text
---device SYCL0 --n-gpu-layers 24 --ctx-size 8192 --image-max-tokens 1280
---no-mmproj-offload --parallel 1 --flash-attn off --jinja --no-warmup
---alias qwen2.5-vl-7b --host 127.0.0.1 --port 8080
-```
+Phase 0 and Phase 1 were committed together on 2026-12-13 after explicit
+approval. No reset, clean, deployment, or push was performed; the repository
+has no remote. Phase 1 modified `src/App.tsx`, `src/pages/Dashboard.tsx`,
+`src/components/features/Layout.tsx`, `src/components/features/Sidebar.tsx`,
+`src/components/features/PhotoToMannequin.tsx`,
+`src/design-system/main.css`, `index.html`, `package.json`, `README.md`, and
+these docs. It added `public/_headers` and
+`scripts/verify-static-demo.mjs`.
 
-Verification evidence:
-
-- Direct llama.cpp request: HTTP 200, 71.8 s, 1,768 prompt tokens, 51 output tokens, 14.6 tok/s generation.
-- Four consecutive vision requests (color, scene, JSON measurements, orientation): all HTTP 200, ~73-77 s each; `/health` and `/props` still healthy afterwards.
-- Backend estimate: HTTP 200 in 72.9 s (first run) and 45.4 s (restarted backend), returning plausible measurements.
-- Browser end-to-end: 46.2 s, `qwen2.5-vl-7b`, zero console errors. Later repeated runs were faster (2.7-5.2 s) because llama.cpp reused the prompt cache; generated values still varied.
-
-**Stability caveat**: the first configuration (16,384 context with the mmproj
-offloaded to the GPU) crashed the Intel Level Zero driver with
-`UR_RESULT_ERROR_DEVICE_LOST` after four consecutive vision requests. The
-reduced configuration above (smaller context, projector on CPU, capped image
-tokens) has remained stable. Windows logged a display-driver reset at the time
-of the crash.
-
-**Accuracy caveat**: the 7B model returned valid JSON and plausible values but
-described the full-body test photo as "from the waist up". Measurements are
-approximate estimates and are labelled as such in the UI.
-
-### Fixes completed in this round
-
-- **Frontend upload flow** (`useImageUpload`, `UploadPanel`): sends real
-  multipart `File` data, checks `response.ok`, returns success correctly.
-- **Backend uploads**: anchored storage to `backend/uploads`, shared
-  `UPLOAD_DIR`, R2 public URL support, generated safe filenames, JPEG/PNG/
-  WebP/GIF allowlist, Pillow format/decode validation, `nosniff` on served
-  files, path-traversal checks on upload, serving, and deletion. An empty
-  `UPLOAD_DIR` now falls back to `backend/uploads` instead of the process
-  working directory.
-- **Avatar asset security**: `asset_type` is restricted to `mesh`, `texture`,
-  or `garment`; stored filenames use fixed prefixes; upload, generated-mesh,
-  and delete paths are resolved and verified to stay inside
-  `backend/uploads/avatars`. Unknown types return 400.
-- **Backend estimation**: server-side image downscale/re-encode (max 1024 px,
-  JPEG q86) before VLM input; honest `422`/`503`/`502` errors; `400` for
-  undecodable images; CORS `allow_credentials=False`.
-- **Environment**: repaired `backend/.venv` (Python 3.12.10) and installed
-  `requirements.txt` including `requests` and Pillow; backend now runs from the
-  venv.
-- **Deployment**: rewrote `worker/index.ts` as a same-origin `/api/*` and
-  `/uploads/*` proxy gated by `BACKEND_URL`; fixed `wrangler.jsonc`; removed
-  the invalid `wrangler.static.jsonc`; rewrote `.github/workflows/deploy.yml`
-  with lint/type-check/build at the repository root. Deployment stays manual.
-- **Docs**: rewrote `README.md`; added `.env.example`, `.dev.vars.example`,
-  and `backend/.env.example`; updated this file, `MODEL_RECOMMENDATIONS.md`,
-  and `DECISIONS.md`.
-- **Git hygiene**: `.gitignore` now covers Python venvs/caches/uploads and
-  local agent notes. 2,301 `backend/.venv` entries, tracked bytecode, and the
-  local agent note were removed from the index while preserving the local
-  environment. No credentials or tokens were found in tracked files.
-
-### Current local runtime
-
-| Service | Address | Notes |
-|---|---|---|
-| Frontend (Vite dev) | `http://localhost:5173` | Running with the Cloudflare Vite plugin |
-| Backend (FastAPI) | `http://127.0.0.1:8000` | Running on `backend/.venv` (Python 3.12.10) |
-| llama.cpp | `http://127.0.0.1:8080` | Qwen2.5-VL-7B Q4_K_M, SYCL0, 24 layers, 8192 ctx |
-| Ollama | `http://127.0.0.1:11434` | Still installed for the coding agent; unused by the app |
-
-### Verification snapshot
+## Verified checks (2026-12-13)
 
 | Check | Result |
 |---|---|
-| `npx tsc -b --force` | Exit 0 |
-| `npm run lint` | Exit 0 |
-| `npm run build` | Exit 0 (836.49 kB chunk budget warning only) |
-| `npx wrangler deploy --dry-run` | Exit 0; `BACKEND_URL` binding present and empty |
-| Browser photo analysis | 200-equivalent success, 46.2 s, 0 console errors |
-| Valid PNG/JPEG upload | 200; serve 200 with `nosniff`; delete 200 |
-| HTML bytes as `image/png` | 400 |
-| SVG and text uploads | 400 |
-| Path traversal on `/uploads/` | 404 |
-| Avatar `asset_type` traversal / unknown types | 400; no file created outside `uploads/avatars` |
-| Avatar asset delete with unsafe stored filename | unsafe entries skipped; outside file untouched |
-| Empty and unset `UPLOAD_DIR` | Both resolve to `backend/uploads` |
-| Security regression suite | 11/11 passed (`backend/tests/test_security_regressions.py`) |
-| Invalid image to estimate | 400 |
-| Real image to estimate | 200, valid measurements |
-| Repeated VLM requests | HTTP 200; server healthy afterwards |
-| Current backend smoke suite | 16/16 passed; real photo estimate 200 in 2.6 s with prompt cache |
-| Repository cleanup | 2,301 venv entries and tracked bytecode untracked; local venv preserved; no secrets found |
+| `npx tsc -b --force` | Pass |
+| `npm run lint` | Pass |
+| `npm run test:worker` | Pass, 11 tests |
+| `npm run build` | Pass (includes static-output verification; Vite reports a >500 kB client chunk warning) |
+| `npx wrangler deploy --dry-run` | Pass (8 assets, 4.98 KiB Worker) |
+| `wrangler dev` static headers | Pass: 1 valid header rule; `_headers` values returned on `/` and the JS bundle |
+| Headless Chrome, production build under the `_headers` CSP | Pass: desktop 1440×1000 and mobile 390×844; no console errors, CSP violations, or overflow |
+| `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` | Pass, 20 tests |
+| `test/run_tests.py` against a fresh backend on port 9013 | Pass, 8/8 live tests |
+| `pytest test/upload_test.py -m live` against the same backend | Pass, 6 tests |
+| Actual Cloudflare deployment | Not performed |
+| Deployed photo analysis | Not verified; no production inference path |
 
-### Known limitations
+The previous claims that the tree was clean, that the repository had no
+commits, and that chunked uploads always returned 413 were incorrect. They are
+superseded by this document.
 
-- CatVTON (try-on) and TripoSR (3D) are selected but not installed; their
-  downloads still require approval. Try-on returns 501 and the mesh is a
-  procedural placeholder.
-- The avatar registry is in memory and resets when the backend restarts.
-- `UploadPanel`/`useImageUpload` exists and was fixed, but is not mounted on a
-  page yet; the upload API was verified with direct HTTP tests.
-- Deployed AI features cannot reach a visitor's local llama.cpp. Photo analysis
-  needs a user-provided CORS-enabled endpoint; the Worker proxies only the
-  optional FastAPI backend.
-- `BACKEND_URL` is empty in `wrangler.jsonc`; no public backend is configured.
-- No deployment was performed.
-- `backend/.venv` and Python bytecode were removed from Git tracking on
-  2026-12-12; the local venv remains on disk and is ignored. Recreate it with
-  `pip install -r backend/requirements.txt` if needed.
-- All migration, VLM, cleanup, and deployment changes are uncommitted (`HEAD`
-  is still `d16d16c`); commit is pending explicit approval.
+## Current Worker request-body behavior
 
-### Next steps
+`worker/index.ts` enforces a 10 MiB (10 × 1024 × 1024 bytes) request limit.
 
-1. Approve downloading CatVTON + SD 1.5 inpainting weights and TripoSR weights;
-   create a separate PyTorch environment.
-2. Validate PyTorch XPU on the installed Arc driver; fall back to CPU if needed.
-3. Implement CatVTON for `POST /generate/tryon` and TripoSR for
-   `/avatar/{id}/generate-mesh`, replacing placeholder/honest-501 behavior.
-4. Wire the frontend upload flow to `POST /upload/image` on a real page.
-5. Decide how deployed visitors get a llama.cpp endpoint (user-configured,
-   remote CORS-enabled, or a proxied GPU service); the current deployment is
-   static UI only.
-6. Review the cleanup diff, commit after approval, then configure `BACKEND_URL`
-   and deploy after separate approval.
+- A valid `Content-Length` over 10 MiB is rejected with HTTP 413 **before** the
+  body is touched or forwarded.
+- A malformed `Content-Length` is rejected with HTTP 400.
+- Requests without `Content-Length` (including chunked/streamed uploads) are
+  passed through a `TransformStream` byte counter. The body is forwarded as it
+  is read; the Worker does not consume a stream and then forward the consumed
+  stream.
+- If the streamed body exceeds 10 MiB, the stream errors and the proxy returns
+  HTTP 413.
+- GET and HEAD requests without bodies work normally, and a POST with a null
+  body is forwarded without a body.
+- Existing routing (`/api/*`, `/uploads/*`), hop-by-hop header filtering, the
+  empty-`BACKEND_URL` 503 response, and the existing security headers are
+  preserved.
 
----
+Known limitation: for a chunked body, the 413 is produced while streaming. If
+the upstream stops reading before the full client body is consumed, the
+remainder is not read by the Worker. Declared `Content-Length` requests are
+rejected before any forwarding.
 
-## Historical milestones
+## Test coverage
 
-- **Phase 3** (`8ebe9a4`): Figma-derived AI Studio workspace on the Dashboard route; procedural Three.js mannequin; client-side state only.
-- **Phase 4** (`d16d16c`): measurement/upload/photo components, AI abstraction layer, backend route stubs, CI and static deployment drafts.
-- **2026-12-12**: corrected the incomplete llama.cpp migration, repaired backend routes, added honest failure semantics, selected CatVTON/TripoSR, and verified frontend + backend behavior.
-- **2026-12-12**: installed and verified Qwen2.5-VL-7B, stabilized the llama.cpp configuration after an Intel Level Zero crash, validated uploads, and prepared (but did not perform) Workers deployment.
+### Automated backend tests (`backend/tests`, run by pytest)
+
+`test_security_regressions.py` contains 11 tests:
+
+- Upload directory configuration: unset, empty, and custom `UPLOAD_DIR`.
+- Upload serve/delete path confinement (including `../` and absolute paths).
+- Avatar asset upload/delete confinement and server-generated names.
+- Avatar asset-type allowlist and extension rules.
+- Deletion ignores filenames outside the avatar directory.
+
+`test_upload_api.py` contains 9 in-process FastAPI `TestClient` tests:
+
+- Valid PNG upload, serve, and delete.
+- The multipart field must be named `file` (wrong field returns 422).
+- Unsupported MIME type, malformed image, and declared/actual format mismatch.
+- Empty upload and oversized upload (413).
+- Exactly 10 MiB reaches image validation (400), proving the size boundary is
+  inclusive.
+- Traversal filenames are sanitised and stored inside `UPLOAD_DIR`.
+
+These 20 tests do **not** require a running server and are the backend gate in
+CI.
+
+### Worker tests (`worker/__tests__/proxy.test.ts`, Vitest)
+
+Eleven tests cover:
+
+- GET without a body.
+- POST with a null body.
+- `Content-Length` over the limit (413, upstream not called).
+- Invalid `Content-Length` (400).
+- Streamed body under the limit forwarded intact.
+- Chunked body under the limit forwarded intact.
+- Streamed body over the limit (413).
+- A `Content-Length` that understates a body over the limit (413 while
+  streaming).
+- A body of exactly 10 MiB forwarded intact (inclusive boundary).
+- Empty `BACKEND_URL` (503).
+- Header stripping and security/proxy headers.
+
+Environment limitation: these tests run in Vitest's Node environment against the
+Worker module. They exercise proxy logic and Web Streams but are not a full
+`workerd` runtime integration test. `npx wrangler deploy --dry-run` separately
+validates the Worker bundle and deployment configuration.
+
+### Live-server tests (not in CI)
+
+`test/run_tests.py` is the manual 8-case runner. It requires a separately
+started backend and defaults to `http://127.0.0.1:9003`; set
+`AI_STUDIO_LIVE_URL` to override. It verifies valid JPEG, 20 MiB rejection,
+exactly 10 MiB acceptance, 10 MiB + 1 byte rejection, malformed JPEG, empty
+file, HTML disguised as an image, and a valid image under the limit.
+
+`test/upload_test.py` is an opt-in pytest live suite (6 tests), skipped unless
+`AI_STUDIO_LIVE_URL` is set. It covers valid JPEG, oversized body, malformed
+image, empty file, HTML disguised as an image, and unsupported MIME type.
+
+## Backend limitations
+
+- `backend/api/routes/upload.py` still accumulates the full file in memory
+  (`content += chunk`) after chunked size checks; a streaming failure falls
+  back to an unbounded `await file.read()`.
+- Uploads are stored as original bytes; EXIF metadata (including location) is
+  preserved.
+- Uploads are local disk by default. R2 upload exists through boto3, but
+  `/uploads` serving and `DELETE /upload/image/{filename}` only handle local
+  disk, and R2 errors can include endpoint/bucket details.
+- The avatar registry is an in-memory dictionary and is lost on restart; it is
+  not safe for multiple backend processes.
+- There is no authentication, authorization, user isolation, rate limiting, or
+  database.
+- `POST /generate/tryon` returns HTTP 501; CatVTON is not installed.
+- `/avatar/{id}/generate-mesh` writes a labelled procedural OBJ box, not the
+  Three.js mannequin.
+- The backend binds `127.0.0.1` when started with `python main.py`; a production
+  host must provide a container/process configuration and a reachable bind.
+- No structured logging, request IDs, readiness probe for storage, or
+  monitoring/alerts are configured.
+
+## Deployment configuration
+
+- The project deploys **Cloudflare Workers Static Assets**, not Cloudflare
+  Pages. `wrangler.jsonc` is the only Wrangler configuration.
+- `assets.run_worker_first` sends `/api/*` and `/uploads/*` to the Worker.
+- `public/_headers` is copied to `dist/client/_headers`. Wrangler parses it and
+  applies CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, COOP, and CORP to static asset
+  responses. Vite's dev and preview servers do not apply this file.
+- `vars.BACKEND_URL` is empty. The deployed proxy therefore returns JSON HTTP
+  503 for API and upload requests. The static UI remains loadable.
+- A `localhost` `BACKEND_URL` cannot be reached by a deployed Worker.
+- Deployment is manual (`npm run deploy`); no deployment has been performed.
+- CI is `.github/workflows/ci.yml`. It runs frontend lint, type-check, Worker
+  tests, production build, and backend pytest. It does not deploy.
+
+## AI inference and product workflow
+
+- Photo analysis runs in the browser against a user-supplied llama.cpp endpoint
+  (default `http://127.0.0.1:8080`). The Worker and FastAPI backend do not proxy
+  llama.cpp.
+- The vision model is local **Qwen2.5-VL-7B-Instruct** on an Intel Arc A750
+  (8 GB VRAM) with llama.cpp. It is reachable only from the local machine unless
+  the operator exposes a CORS-enabled endpoint.
+- Deployed visitors cannot reach the local GPU, and no production inference
+  service exists.
+- DeepSeek is a development tool only. It is not an application runtime
+  dependency and is not configured in the application.
+- The only routed page is the Dashboard. Projects, Analytics, and Settings are
+  not routed; the upload/avatar API hooks are used only by unrendered
+  components.
+- Wardrobe items are seeded demo data and browser object URLs; they are lost on
+  reload. Measurements and worn items are React session state and are also lost
+  on reload.
+- The “After” view toggles pre-modelled jacket/jeans; it is not AI try-on. The
+  viewer note and site-wide demo banner state this explicitly.
+- The site-wide demo banner, “Демо” wardrobe badges, demo credits, local-workflow
+  label, privacy note, and navigation notices identify mock/unimplemented
+  functionality. Footer/newsletter/navigation items show demo notices.
+
+## Mannequin limitations
+
+- The mannequin is procedural Three.js geometry (lathe torso, limb primitives),
+  not a reconstruction from the user’s photo.
+- Chest/waist/hip bands and height/weight scaling use clamped hard-coded
+  ratios. There is no anatomical calibration, garment drape, collision, or fit
+  validation.
+- The backend mesh export is a separate placeholder box, not the rendered
+  mannequin.
+
+## Security posture
+
+Implemented:
+
+- 10 MiB Worker limit with 413 responses and streamed-body counting.
+- Backend 10 MiB upload limit and 25 MiB avatar-asset limit.
+- MIME allowlist, Pillow format/full-decode validation, server-generated
+  filenames, and `Path.is_relative_to` containment checks.
+- Worker strips cookies and authorization, hop-by-hop headers, and Cloudflare
+  client headers; it adds `X-Content-Type-Options`, `X-Frame-Options`, and CSP
+  to proxied responses.
+- Static assets receive CSP, HSTS (`max-age=31536000`), `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy`, COOP, and CORP from `public/_headers`. The CSP has no
+  inline scripts, allows Google Fonts, `data:`/`blob:` images, and
+  `http:`/`https:` connections for the user-configured llama.cpp endpoint.
+- No secrets were found in tracked files; `.dev.vars`, `backend/.env`, and
+  model weights are ignored or outside the repository.
+
+Not implemented:
+
+- Authentication, authorization, user isolation, and account lifecycle.
+- Rate limiting, abuse protection, WAF rules, and inference cost caps.
+- Retention, deletion-by-user, backup, restore, and rollback procedures.
+- Virus/content scanning and EXIF stripping.
+- Structured logs, request IDs, PII redaction, and alerts.
+
+The Worker’s deletion of `authorization` and `set-cookie` is a blocker for
+session auth through the proxy and must be revisited in Phase 2.
+
+## Known blockers for production
+
+1. No deployed FastAPI backend; `BACKEND_URL` is empty, so `/api/*` returns 503.
+2. No authentication or user isolation for personal photos and avatars.
+3. No persistent database; avatars, wardrobe, and measurements do not survive.
+4. No production inference path for Qwen2.5-VL; browser access to localhost is
+   not viable for visitors.
+5. No virtual try-on implementation (HTTP 501).
+6. Backend upload buffering, EXIF retention, R2 parity, and error leakage.
+7. No rate limiting or cost controls.
+8. Docs and historical status sections elsewhere may still describe superseded
+   Phase 4 plans; this file and the current README are authoritative.
+
+The static CSP allows all `http:`/`https:` connect targets because the
+llama.cpp endpoint is user-configurable; this is broader than a single-origin
+app. It does not make a deployed HTTPS page able to reach arbitrary LAN HTTP
+endpoints, which browsers may block as mixed or private-network content.
+`_headers` is not applied by Vite's dev or preview servers, so local header
+checks use the built output and `wrangler dev`.
+
+## Next step
+
+Phase 1 is implemented and verified locally: static demo disclosure, accurate
+labels, and static-asset security headers. It has **not** been deployed.
+Deployment remains a separate action requiring explicit approval. Phase 2
+covers backend hosting, authentication, persistence, and storage.

@@ -87,19 +87,6 @@ function IconMenu() {
   );
 }
 
-function IconLink() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M6.2 9.8 9.8 6.2M7 4.4 8.3 3a3 3 0 0 1 4.2 4.2L11.2 8.5M9 11.6 7.7 13a3 3 0 0 1-4.2-4.2l1.3-1.3"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function IconZoomIn() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -279,8 +266,8 @@ function BrandFooter() {
             </div>
           </div>
           <p className="ai-footer__tagline">
-            AI студио за визия, персонализиран стилист и умно следене на намаления от любимите ти
-            магазини.
+            Демо AI студио с процедурен 3D манекен и локален анализ на снимка.
+            Виртуалният try-on, профилите и запазването на гардероб предстоят.
           </p>
           <div className="ai-footer__social" aria-label="Социални мрежи">
             {(['Instagram', 'Facebook', 'LinkedIn'] as const).map((network) => (
@@ -329,7 +316,7 @@ function BrandFooter() {
               Абонирай се
             </button>
           </form>
-          <p className="ai-footer__note">Без спам. Можеш да се отпишеш по всяко време.</p>
+          <p className="ai-footer__note">Демо форма: абонаментът не се запазва.</p>
           {newsletterStatus && (
             <p className="ai-footer__status" role="status">
               {newsletterStatus}
@@ -636,7 +623,7 @@ export const Dashboard = ({ title }: DashboardProps) => {
               <span>Как да се снимам?</span>
             </button>
             <span className="ai-toolbar__meta" title="Демо баланс; кредитите не се изразходват">
-              5 кредита
+              5 демо кредита
             </span>
             <button
               type="button"
@@ -675,6 +662,7 @@ export const Dashboard = ({ title }: DashboardProps) => {
                   className={`ai-viewer-switch__button${showAfter ? ' is-active' : ''}`}
                   aria-pressed={showAfter}
                   onClick={showAfterView}
+                  title="Демо: примерни 3D дрехи, не виртуален try-on"
                 >
                   След
                 </button>
@@ -722,6 +710,10 @@ export const Dashboard = ({ title }: DashboardProps) => {
               </div>
               <span className="ai-slider-dot" aria-hidden="true" />
             </div>
+            <p className="ai-viewer-note">
+              Процедурен 3D манекен · демо. „След“ показва примерни 3D дрехи, не
+              виртуален try-on.
+            </p>
           </section>
 
           <aside
@@ -806,10 +798,8 @@ export const Dashboard = ({ title }: DashboardProps) => {
                     <div className="ai-wardrobe__store">
                       {item.source === 'demo' ? (
                         <>
-                          <span className="ai-wardrobe__store-name">Магазин: {item.store}</span>
-                          <span className="ai-wardrobe__store-link" aria-hidden="true">
-                            <IconLink />
-                          </span>
+                          <span className="ai-wardrobe__demo">Демо</span>
+                          <span className="ai-wardrobe__store-name">{item.store}</span>
                         </>
                       ) : (
                         <span className="ai-wardrobe__source">Само снимка · 3D моделът предстои</span>

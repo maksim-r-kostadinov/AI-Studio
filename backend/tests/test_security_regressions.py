@@ -26,7 +26,9 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 _TEST_ROOT = Path(tempfile.mkdtemp(prefix="ai-studio-security-tests-"))
-_TEST_UPLOAD_DIR = _TEST_ROOT / "uploads"
+# Respect the shared directory configured by conftest.py when pytest is used;
+# fall back to this module's own root when the file is run directly.
+_TEST_UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR") or (_TEST_ROOT / "uploads"))
 os.environ["UPLOAD_DIR"] = str(_TEST_UPLOAD_DIR)
 os.environ["USE_R2"] = "false"
 

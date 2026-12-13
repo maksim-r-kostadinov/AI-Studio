@@ -322,7 +322,7 @@ export function PhotoToMannequin({
   return (
     <section id="ai-photo" className="ai-photo" aria-labelledby="ai-photo-title">
       <div className="ai-photo__intro">
-        <p className="ai-section-eyebrow">Подготвен workflow</p>
+        <p className="ai-section-eyebrow">Локален workflow · демо</p>
         <h2 id="ai-photo-title" className="ai-section-title">
           Снимка към манекен
         </h2>

@@ -66,7 +66,17 @@ export const Layout = ({
           onUnavailable={setNotice}
         />
 
-        <main className="app-main">{children}</main>
+        <main className="app-main">
+          <div className="app-demo-banner" role="note">
+            <span className="app-demo-banner__badge">Демо</span>
+            <p className="app-demo-banner__text">
+              <strong>Статично демо.</strong> Без профили, запазен гардероб или
+              виртуален try-on. 3D манекенът и гардеробът са примерни; анализът на
+              снимка изисква достъпен llama.cpp доставчик.
+            </p>
+          </div>
+          {children}
+        </main>
       </div>
 
       {showFooter && <Footer />}

@@ -26,7 +26,22 @@ backend/uploads/
 .ruff_cache/
 htmlcov/
 .coverage
+coverage.xml
 *.egg-info/
+
+# Local test/build artifacts (never ignore source tests)
+/TEMP/
+/test-results/
+/playwright-report/
+/blob-report/
+.vitest/
+
+# Model weights are never committed
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
 
 # Local agent/session artifacts
 .opencode-backup-summary.md

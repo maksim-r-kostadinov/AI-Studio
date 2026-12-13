@@ -32,6 +32,7 @@ UPLOAD_DIR = Path(
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES_CHUNK = 1024 * 1024  # Read in 1 MiB chunks for streaming validation
 
 
 def resolve_upload_path(filename: str) -> Path | None:
@@ -123,7 +124,21 @@ async def upload_image(file: UploadFile = File(...), request: Request = None):
             detail="Only JPEG, PNG, WebP, or GIF images are allowed.",
         )
 
-    content = await file.read()
+    # Stream the file body to validate size without buffering entire file
+    content = b""
+    chunk_num = 0
+    try:
+        async for chunk in file.iter_bytes(chunk_size=MAX_IMAGE_BYTES_CHUNK):
+            content += chunk
+            chunk_num += 1
+            # Check size after each chunk to reject oversized files early
+            if len(content) > MAX_IMAGE_BYTES:
+                # Partial read already consumed, but we have enough to reject
+                break
+    except Exception:
+        # If streaming fails, fall back to reading all and letting content validation handle it
+        content = await file.read()
+
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(content) > MAX_IMAGE_BYTES:

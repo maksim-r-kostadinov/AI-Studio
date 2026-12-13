@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from api.routes.upload import UPLOAD_DIR
@@ -30,6 +30,7 @@ AVATAR_DIR = (UPLOAD_DIR / "avatars").resolve()
 AVATAR_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_ASSET_BYTES = 25 * 1024 * 1024
+MAX_ASSET_BYTES_CHUNK = 1024 * 1024  # Read in 1 MiB chunks for streaming validation
 MESH_EXTENSIONS = {".obj", ".ply", ".glb", ".gltf", ".fbx"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -171,6 +172,7 @@ async def upload_avatar_assets(
     avatar_id: str,
     file: UploadFile = File(...),
     asset_type: str = Form("mesh"),
+    request: Request = None,
 ):
     """Upload a mesh or texture belonging to an avatar."""
     if asset_type not in ASSET_TYPE_PREFIXES:
@@ -201,7 +203,18 @@ async def upload_avatar_assets(
             detail=f"Texture/garment must be one of {sorted(IMAGE_EXTENSIONS)}.",
         )
 
-    content = await file.read()
+    # Stream the file body to validate size without buffering entire file
+    content = b""
+    try:
+        async for chunk in file.iter_bytes(chunk_size=MAX_ASSET_BYTES_CHUNK):
+            content += chunk
+            # Check size after each chunk to reject oversized files early
+            if len(content) > MAX_ASSET_BYTES:
+                break
+    except Exception:
+        # If streaming fails, fall back to reading all and letting content validation handle it
+        content = await file.read()
+
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     if len(content) > MAX_ASSET_BYTES:

@@ -1,6 +1,16 @@
 # AI Studio — Architectural Decisions
 
-**Last updated**: 2026-12-12
+**Last updated**: 2026-12-13
+
+> **Current-state correction (2026-12-13)**: the historical status sections
+> below are superseded where they conflict with the verified repository state.
+> The Phase 0/1 hardening and static-demo work is committed (2026-12-13) as
+> `feat: harden worker and static demo security`; only untracked local `test/`
+> content remains; `wrangler.jsonc` is the only Wrangler configuration; the
+> project deploys Workers Static Assets, not Pages; `BACKEND_URL` is empty; no
+> deployment has been performed; and CI (`.github/workflows/ci.yml`) only
+> lints, type-checks, tests, and builds. See `docs/PROJECT_STATUS.md` for the
+> authoritative current state and remaining blockers.
 
 ## Decision 001 — Local-first development
 
@@ -209,7 +219,7 @@ Two-stage deployment review: static config first, then CI/CD automation.
 
 **Rationale**: Separating config review from automation prevents accidental deploys. User must approve both the static config structure and the CI workflow before enabling automated builds.
 
-**Correction (2026-12-12)**: `wrangler.static.jsonc` was invalid and has been removed; `wrangler.jsonc` is the single configuration. GitHub Actions only lints, type-checks, and builds; it does not deploy. Deployment is manual and documented in Decision 023.
+**Correction (2026-12-12)**: `wrangler.static.jsonc` was invalid and has been removed; `wrangler.jsonc` is the single configuration. CI (`.github/workflows/ci.yml`) lints, type-checks, runs Worker and backend tests, and builds; it does not deploy. Deployment is manual and documented in Decision 023.
 
 ---
 
@@ -287,7 +297,7 @@ AI endpoints must not fabricate successful results:
 
 **No Design Changes**: All existing component styling, layout, and behavior preserved from browser-verified build.
 
-> **Correction (2026-12-12)**: this historical summary is superseded. `wrangler.static.jsonc` was invalid and has been removed; the CI workflow only builds, and deployment is manual (Decision 023).
+> **Correction (2026-12-12)**: this historical summary is superseded. `wrangler.static.jsonc` was invalid and has been removed; CI now lints, type-checks, runs Worker and backend tests, and builds, but does not deploy. Deployment is manual (Decision 023).
 
 ---
 
@@ -333,8 +343,18 @@ MIME type.
 stripping hop-by-hop and Cloudflare headers and returning JSON 503 when the
 variable is empty. `BACKEND_URL` stays empty in `wrangler.jsonc`; the deployed
 UI works without a backend, and the proxy is enabled by setting a public HTTPS
-origin. Deployment is manual (`npm run deploy`); GitHub Actions only lints,
-type-checks, and builds.
+origin. Deployment is manual (`npm run deploy`); GitHub Actions lints,
+type-checks, runs Worker and backend tests, and builds, but does not deploy.
+
+**Request-size behavior (corrected 2026-12-13)**: requests declaring a
+`Content-Length` over 10 MiB are rejected with HTTP 413 before forwarding;
+malformed lengths return HTTP 400. Bodies without a usable `Content-Length`
+(including chunked/streamed uploads) flow through a `TransformStream` byte
+counter while being forwarded, so the Worker never drains and then forwards a
+consumed stream. Exceeding the limit errors the stream and returns HTTP 413.
+The previous implementation read the stream to count it and then forwarded the
+already-consumed body, and skipped validation whenever `Transfer-Encoding` was
+present. Regression coverage lives in `worker/__tests__/proxy.test.ts`.
 
 **Rationale**: same-origin proxying avoids CORS and mixed-content issues while
 keeping the static deployment usable without paid infrastructure. A `localhost`
@@ -357,3 +377,32 @@ value such as `../../evil` could write or delete outside the avatar directory.
 An allowlist removes the injection point entirely; containment checks protect
 against future callers or corrupted registry entries. Regression coverage lives
 in `backend/tests/test_security_regressions.py` (11 tests, stdlib `unittest`).
+
+### Decision 025 - Static demo disclosure and asset-layer security headers
+
+The routed workspace is explicitly presented as a static demo. `Layout` renders
+a site-wide banner; the viewer states that the mannequin is procedural and that
+“After” shows sample 3D garments rather than virtual try-on; demo wardrobe
+stores carry a “Демо” badge; the toolbar says “5 демо кредита”; the photo section
+is labelled “Локален workflow · демо” and explains that the image goes only to
+the configured provider; session-only behavior and unimplemented navigation are
+identified in the relevant dialogs, notes, and notices. `index.html` declares
+Bulgarian, adds an accurate description, and sets `noindex, nofollow`.
+
+Security headers for static assets live in `public/_headers`, copied by Vite to
+`dist/client/_headers` and parsed by Workers Static Assets. The file sets CSP,
+HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+`Permissions-Policy`, COOP, and CORP. The CSP allows same-origin scripts, inline
+styles and Google Fonts, `data:`/`blob:` images, and `http:`/`https:` connections
+so users can enter their own llama.cpp endpoint. `npm run build` runs
+`scripts/verify-static-demo.mjs` to fail on missing headers or demo metadata.
+
+**Rationale**: the assets layer serves static responses without invoking the
+Worker, so `_headers` is the smallest mechanism that covers every asset. It also
+avoids wrapping all traffic in the Worker just to add headers. The tradeoffs are
+that Vite's dev and preview servers do not apply `_headers`, that the CSP must
+allow broad
+connect targets for user-configured inference, and that inline styles remain
+allowed for the existing React/Three.js UI. These headers were verified on the
+built output through `wrangler dev` and headless Chrome; no deployment has been
+performed.

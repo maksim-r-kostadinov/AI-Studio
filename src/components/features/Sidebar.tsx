@@ -64,8 +64,8 @@ export const Sidebar = ({ isOpen, onClose, onUnavailable }: SidebarProps) => {
         <div className="app-sidebar__note">
           <p className="app-sidebar__note-title">Демо режим</p>
           <p>
-            Само AI Studio е свързано. Гардеробът и размерите се пазят до затваряне на
-            страницата.
+            Само AI Studio е свързано. Гардеробът и размерите се пазят само в
+            текущата сесия и се губят при презареждане.
           </p>
         </div>
       </aside>

@@ -708,6 +708,44 @@ a {
   transform: translateX(-50%);
 }
 
+/* Static-demo disclosure shown above the workspace content. */
+.app-demo-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 1201px;
+  margin: 0 auto 18px;
+  padding: 11px 14px;
+  border: 1px solid var(--color-primary-light);
+  border-left: 4px solid var(--color-primary-600);
+  border-radius: 8px;
+  background-color: #fffaf5;
+  color: #3f3647;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.app-demo-banner__badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--color-primary-darkest);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.app-demo-banner__text {
+  margin: 0;
+}
+
+.app-demo-banner__text strong {
+  color: var(--color-primary-darkest);
+}
+
 @media (min-width: 1200px) {
   .app-header__nav {
     display: flex;
@@ -1196,6 +1234,14 @@ input[type='range'] {
   box-shadow: 4px 4px 4px rgba(0, 0, 0, 0.1);
 }
 
+.ai-viewer-note {
+  margin: -10px 0 0;
+  color: var(--color-primary-darkest);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .ai-slider-dot {
   flex: none;
   width: 3px;
@@ -1444,10 +1490,17 @@ input[type='range'] {
   white-space: nowrap;
 }
 
-.ai-wardrobe__store-link {
-  display: inline-flex;
+.ai-wardrobe__demo {
   flex: none;
-  opacity: 0.85;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  color: #f7f3ef;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
 }
 
 .ai-wardrobe__menu {
@@ -2851,6 +2904,12 @@ input[type='range'] {
 }
 
 @media (max-width: 639px) {
+  .app-demo-banner {
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
   .ai-toolbar {
     gap: 8px 16px;
     padding: 10px 14px;

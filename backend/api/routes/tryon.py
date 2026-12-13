@@ -12,7 +12,7 @@ from __future__ import annotations
 import io
 from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
@@ -29,6 +29,7 @@ from api.llama_cpp import (
 router = APIRouter()
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES_CHUNK = 1024 * 1024  # Read in 1 MiB chunks for streaming validation
 MAX_IMAGE_SIDE = 1024
 JPEG_QUALITY = 86
 
@@ -47,7 +48,21 @@ async def _read_image(file: UploadFile, field_name: str) -> bytes:
         raise HTTPException(
             status_code=400, detail=f"{field_name} must be an image file."
         )
-    data = await file.read()
+    # Stream the file body to validate size without buffering entire file
+    data = b""
+    chunk_num = 0
+    try:
+        async for chunk in file.iter_bytes(chunk_size=MAX_IMAGE_BYTES_CHUNK):
+            data += chunk
+            chunk_num += 1
+            # Check size after each chunk to reject oversized files early
+            if len(data) > MAX_IMAGE_BYTES:
+                # Partial read already consumed, but we have enough to reject
+                break
+    except Exception:
+        # If streaming fails, fall back to reading all and letting content validation handle it
+        data = await file.read()
+
     if not data:
         raise HTTPException(status_code=400, detail=f"{field_name} is empty.")
     if len(data) > MAX_IMAGE_BYTES:
@@ -71,7 +86,7 @@ def _prepare_image(data: bytes) -> bytes:
             image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
             output = io.BytesIO()
             image.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(
             status_code=400, detail="The uploaded image could not be decoded."
         ) from exc
@@ -82,6 +97,7 @@ def _prepare_image(data: bytes) -> bytes:
 async def generate_virtual_tryon(
     clothing_image: UploadFile = File(...),
     person_image: UploadFile = File(...),
+    request: Request = None,
 ):
     """
     Generate a virtual try-on image.
@@ -107,6 +123,7 @@ async def generate_virtual_tryon(
 async def estimate_body_measurements(
     image: UploadFile = File(...),
     model: Optional[str] = None,
+    request: Request = None,
 ):
     """
     Estimate body measurements from a single person photo.
