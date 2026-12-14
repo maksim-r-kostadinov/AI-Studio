@@ -7,7 +7,7 @@
 
 - Branch: `main`. Phase 2 milestone commits `a0fd21e`, `5688898`, and
   `5cc9bc3` are pushed to `origin/main`; `dd83766` corrected deployment-status
-  notes, followed by the deployment-preparation commit.
+  notes and `864506d` added the backend container and deployment checklist.
 - Baseline history includes `f5b0be9` (Phase 0/1 hardening), `8191aa3`, and the
   Phase 2 commits.
 - Remote: `origin` → https://github.com/maksim-r-kostadinov/AI-Studio.
@@ -17,8 +17,8 @@
   verified on 2026-12-14. CI run `49227827159` for `a0fd21e` failed two
   Windows-style path tests on Linux; `5688898` makes backslash rejection
   consistent, and CI runs `49228014492` and `49228159039` passed.
-- CI is green for the Phase 2 commits. The deployment-preparation commit adds a
-  backend-container build job; see GitHub Actions for its result.
+- CI is green for the Phase 2 commits. CI run `49231303647` for `864506d`
+  passed all three jobs, including the backend-container build and smoke test.
 - Untracked local `test/` content is preserved and excluded from commits.
   `backend/data/`, `backend/uploads/`, and `.venv/` are ignored.
 
@@ -339,4 +339,5 @@ verified locally, committed, pushed, and CI-green. It is **not deployed**.
 Deployment is blocked on a selected backend host and credentials, a production
 database/migration strategy, a production inference path, and the security
 follow-ups. Frontend auth UI, live-server test adaptation, and protected API
-usage on routed pages remain future work.
+usage on routed pages remain future work. No Phase 3 feature-page implementation
+is present in the repository; `864506d` adds deployment preparation only.
