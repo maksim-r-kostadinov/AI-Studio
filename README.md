@@ -22,6 +22,7 @@ tested. The static UI can be deployed as a clearly labelled demo.
 | AI try-on (`POST /generate/tryon`) | **Not implemented** - returns HTTP 501 |
 | Real image-to-3D (TripoSR) | **Not implemented** - procedural placeholder mesh |
 | Authentication / user isolation / database | Local foundation implemented and tested 2026-12-14: Argon2, session cookies, SQLite, user-scoped uploads/avatars; **no frontend auth UI** |
+| Backend production container | Built and smoke-tested locally 2026-12-14; CI build job; **not deployed** |
 | Cloudflare Workers deployment | Configured and dry-run validated 2026-12-13; **not deployed** |
 | Cloudflare Pages | Not configured; the project uses Workers Static Assets |
 
@@ -278,6 +279,20 @@ npm run deploy                  # build + wrangler deploy
 returns JSON HTTP 503 for `/api/*` and `/uploads/*`; the static UI still loads.
 Set it to a public HTTPS backend origin only after a backend exists. A
 `localhost` URL is unreachable from Cloudflare's network.
+
+The FastAPI backend has a production image at `backend/Dockerfile`:
+
+```powershell
+docker build -t ai-studio-backend backend
+docker run --rm -p 8000:8000 -v ai-studio-data:/data ai-studio-backend
+```
+
+It runs as non-root UID 10001, writes the database and local uploads under
+`/data`, and exposes `/health`. Supply `DATABASE_URL`, `UPLOAD_DIR`,
+`ALLOWED_ORIGINS`, R2 credentials, and inference settings through the host's
+secret manager. Required values and the deployment sequence are listed in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). No backend host or production
+credentials are configured yet.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs frontend lint, `tsc -b --force`,
 Worker tests, the production build, and backend pytest on pushes and pull

@@ -80,5 +80,32 @@ jobs:
           USE_R2: "false"
         run: python -m pytest backend/tests -q
 
+  backend-container:
+    name: Backend container build and smoke test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t ai-studio-backend:ci backend
+
+      - name: Smoke-test container
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name ai-studio-backend-ci -p 8000:8000 ai-studio-backend:ci
+          trap 'docker stop ai-studio-backend-ci >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS -X POST http://127.0.0.1:8000/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-password-123"}'
+
 # Deployment is intentionally manual and is not configured in this workflow.
 # See README.md and docs/DECISIONS.md (Decision 023) for the deployment steps.

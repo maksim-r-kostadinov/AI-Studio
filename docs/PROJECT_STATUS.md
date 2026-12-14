@@ -5,10 +5,9 @@
 
 ## Git baseline and working tree
 
-- Branch: `main`; HEAD is `5688898` (`fix: reject backslash paths on all
-  platforms`).
-- Phase 2 commits: `a0fd21e` (`feat: add authenticated persistent backend
-  foundation`) and `5688898`, both pushed to `origin/main` on 2026-12-14.
+- Branch: `main`. Phase 2 milestone commits `a0fd21e`, `5688898`, and
+  `5cc9bc3` are pushed to `origin/main`; `dd83766` corrected deployment-status
+  notes, followed by the deployment-preparation commit.
 - Baseline history includes `f5b0be9` (Phase 0/1 hardening), `8191aa3`, and the
   Phase 2 commits.
 - Remote: `origin` → https://github.com/maksim-r-kostadinov/AI-Studio.
@@ -17,7 +16,9 @@
 - Phase 2 (local auth/persistence foundation) was implemented and locally
   verified on 2026-12-14. CI run `49227827159` for `a0fd21e` failed two
   Windows-style path tests on Linux; `5688898` makes backslash rejection
-  consistent, and CI run `49228014492` passed both jobs.
+  consistent, and CI runs `49228014492` and `49228159039` passed.
+- CI is green for the Phase 2 commits. The deployment-preparation commit adds a
+  backend-container build job; see GitHub Actions for its result.
 - Untracked local `test/` content is preserved and excluded from commits.
   `backend/data/`, `backend/uploads/`, and `.venv/` are ignored.
 
@@ -41,11 +42,26 @@ Phase 2 added:
 | `npm run test:worker` | Pass, 12 tests |
 | `npm run build` | Pass (includes static-output verification; Vite reports a >500 kB client chunk warning) |
 | `npx wrangler deploy --dry-run` | Pass (8 assets, 4.89 KiB Worker) |
+| `docker build -t ai-studio-backend backend` | Pass; non-root image with healthcheck and `/data` volume |
+| Container smoke test (local) | Pass: health, register, me, upload/serve/delete, logout, post-logout 401 |
 | Live HTTP smoke test (uvicorn, temporary DB/uploads) | Pass: register, me, upload/serve, avatar/mesh, deletes, logout, post-logout 401 |
 | Browser functional testing of Phase 2 | **Not performed** (no frontend auth UI in this milestone) |
 | Live-server upload suite (`test/run_tests.py`) | Not rerun after auth changes; it predates required authentication |
 | Actual Cloudflare deployment | Not performed |
 | Deployed backend / photo analysis | Not verified; no production inference path |
+
+## Deployment preparation (2026-12-14)
+
+- `backend/Dockerfile` builds a non-root Python 3.12 image with a healthcheck,
+  `/data` volume defaults, and uvicorn on port 8000.
+- `backend/.dockerignore` excludes tests, local data/uploads, environments, and
+  databases from the image.
+- CI job `backend-container` builds the image and runs a health/register smoke
+  test. It does not deploy.
+- `docs/DEPLOYMENT.md` lists required host, database, storage, inference, and
+  Cloudflare configuration.
+- No backend host, database, registry, R2 S3 credentials, or inference endpoint
+  has been configured. Nothing has been deployed.
 
 ## Phase 2 authentication and persistence
 

@@ -440,3 +440,20 @@ both browser and API clients. The tradeoffs are that there is no frontend auth
 UI, database migrations, CSRF token, rate limiting, email verification, or
 password reset yet; avatar assets do not use R2; and the Worker's 10 MiB request
 cap is lower than the backend's 25 MiB avatar-asset cap.
+
+### Decision 027 - Host-agnostic backend container
+
+The FastAPI backend is packaged in `backend/Dockerfile` instead of being tied to
+a specific host. The image uses Python 3.12 slim, installs runtime requirements,
+runs as UID/GID 10001, stores mutable state under `/data`, and has a `/health`
+healthcheck. CI builds the image and smoke-tests `/health` plus registration.
+The image does not include TLS, a reverse proxy, database migrations, or
+inference.
+
+**Rationale**: Docker works with the candidate hosts without committing to one
+before credentials and cost approval exist. A persistent `/data` volume matches
+the current SQLite/local-upload design; a future PostgreSQL/R2 deployment can
+override `DATABASE_URL` and `USE_R2`. The tradeoffs are that SQLite on a single
+volume is not a multi-instance production database, `init_db()` is not a
+migration framework, and no host, registry, or deployment has been selected or
+performed.
