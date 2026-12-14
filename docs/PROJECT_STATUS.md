@@ -5,14 +5,19 @@
 
 ## Git baseline and working tree
 
-- Branch: `main`; HEAD is `8191aa3` (`docs: record GitHub repository baseline`).
-- Baseline history includes `f5b0be9` (Phase 0/1 hardening) and `8191aa3`.
+- Branch: `main`; HEAD is `5688898` (`fix: reject backslash paths on all
+  platforms`).
+- Phase 2 commits: `a0fd21e` (`feat: add authenticated persistent backend
+  foundation`) and `5688898`, both pushed to `origin/main` on 2026-12-14.
+- Baseline history includes `f5b0be9` (Phase 0/1 hardening), `8191aa3`, and the
+  Phase 2 commits.
 - Remote: `origin` → https://github.com/maksim-r-kostadinov/AI-Studio.
 - Phase 0/1 were committed and pushed after explicit approval. GitHub Actions
   runs `49123179025` and `49123303002` passed.
 - Phase 2 (local auth/persistence foundation) was implemented and locally
-  verified on 2026-12-14. It is included in this milestone commit; remote CI
-  coverage depends on the pushed commit and is reported by GitHub Actions.
+  verified on 2026-12-14. CI run `49227827159` for `a0fd21e` failed two
+  Windows-style path tests on Linux; `5688898` makes backslash rejection
+  consistent, and CI run `49228014492` passed both jobs.
 - Untracked local `test/` content is preserved and excluded from commits.
   `backend/data/`, `backend/uploads/`, and `.venv/` are ignored.
 
