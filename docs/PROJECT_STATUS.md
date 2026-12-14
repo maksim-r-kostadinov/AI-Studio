@@ -47,7 +47,7 @@ Phase 2 added:
 | Live HTTP smoke test (uvicorn, temporary DB/uploads) | Pass: register, me, upload/serve, avatar/mesh, deletes, logout, post-logout 401 |
 | Browser functional testing of Phase 2 | **Not performed** (no frontend auth UI in this milestone) |
 | Live-server upload suite (`test/run_tests.py`) | Not rerun after auth changes; it predates required authentication |
-| Actual Cloudflare deployment | Not performed |
+| Actual Cloudflare deployment | Not performed; Cloudflare Containers requires the unenabled Workers Paid plan |
 | Deployed backend / photo analysis | Not verified; no production inference path |
 
 ## Deployment preparation (2026-12-14)
@@ -58,9 +58,14 @@ Phase 2 added:
   databases from the image.
 - CI job `backend-container` builds the image and runs a health/register smoke
   test. It does not deploy.
-- `docs/DEPLOYMENT.md` lists required host, database, storage, inference, and
-  Cloudflare configuration.
-- No backend host, database, registry, R2 S3 credentials, or inference endpoint
+- Cloudflare is the selected target: Workers Static Assets for the frontend and
+  Cloudflare Containers for the backend. Containers require the Workers Paid
+  plan ($5/month plus usage); the account is on Workers Free.
+- Wrangler OAuth has `workers` write access but no billing scope, so it cannot
+  enable Workers Paid or add a payment method.
+- `docs/DEPLOYMENT.md` lists required plan, database, storage, inference, and
+  Cloudflare configuration, plus the ephemeral-disk limitation.
+- No production database, R2 S3 credentials, inference endpoint, or paid plan
   has been configured. Nothing has been deployed.
 
 ## Phase 2 authentication and persistence
@@ -320,10 +325,13 @@ items must be addressed or explicitly accepted before exposing the backend:
    not viable for visitors.
 5. No virtual try-on implementation (HTTP 501).
 6. No rate limiting or cost controls.
-7. Deployment requires a selected backend host and credentials, a production
-   database/migration strategy, a production inference path, and resolution or
-   acceptance of the pre-deployment security follow-ups. The Phase 2 commits are
-   pushed and CI is green.
+7. Cloudflare is selected, but Cloudflare Containers requires the Workers Paid
+   plan. The account is on Workers Free, and the current OAuth token cannot
+   change billing or add a payment method.
+8. Deployment also requires a durable database/upload design (Container disk is
+   ephemeral), a production inference path, and resolution or acceptance of the
+   pre-deployment security follow-ups. The Phase 2 commits are pushed and CI is
+   green.
 
 The static CSP allows all `http:`/`https:` connect targets because the llama.cpp
 endpoint is user-configurable; this is broader than a single-origin app. It does
@@ -335,9 +343,12 @@ by Vite's dev or preview servers, so local header checks use the built output an
 ## Next step
 
 Phase 2's first milestone (local auth/persistence foundation) is implemented,
-verified locally, committed, pushed, and CI-green. It is **not deployed**.
-Deployment is blocked on a selected backend host and credentials, a production
-database/migration strategy, a production inference path, and the security
-follow-ups. Frontend auth UI, live-server test adaptation, and protected API
-usage on routed pages remain future work. No Phase 3 feature-page implementation
-is present in the repository; `864506d` adds deployment preparation only.
+verified locally, committed, pushed, and CI-green. Cloudflare is the selected
+target, but it is **not deployed**. The immediate blocker is the Workers Paid
+plan required by Cloudflare Containers; the account is on Workers Free and this
+session cannot change billing. After the plan is enabled, the backend still
+needs a durable database/upload design (Container disk is ephemeral), a
+production inference path, and the security follow-ups. Frontend auth UI,
+live-server test adaptation, and protected API usage on routed pages remain
+future work. No Phase 3 feature-page implementation is present in the
+repository; `864506d` adds deployment preparation only.

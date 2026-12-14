@@ -280,6 +280,11 @@ returns JSON HTTP 503 for `/api/*` and `/uploads/*`; the static UI still loads.
 Set it to a public HTTPS backend origin only after a backend exists. A
 `localhost` URL is unreachable from Cloudflare's network.
 
+Cloudflare is the selected target: Workers Static Assets for the frontend and
+Cloudflare Containers for the FastAPI backend. Containers require the Workers
+Paid plan ($5/month plus usage); the account is currently on Workers Free, so no
+backend container has been deployed.
+
 The FastAPI backend has a production image at `backend/Dockerfile`:
 
 ```powershell
@@ -291,8 +296,9 @@ It runs as non-root UID 10001, writes the database and local uploads under
 `/data`, and exposes `/health`. Supply `DATABASE_URL`, `UPLOAD_DIR`,
 `ALLOWED_ORIGINS`, R2 credentials, and inference settings through the host's
 secret manager. Required values and the deployment sequence are listed in
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). No backend host or production
-credentials are configured yet.
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The Cloudflare account needs Workers
+Paid and a durable storage design before deployment; Container disk is
+ephemeral.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs frontend lint, `tsc -b --force`,
 Worker tests, the production build, and backend pytest on pushes and pull

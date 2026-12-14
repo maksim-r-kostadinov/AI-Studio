@@ -1,22 +1,25 @@
 # Deployment Readiness
 
-**Status:** Phase 2 backend build is containerized and locally smoke-tested.
-No frontend, Worker, or backend deployment has been performed. This is not a
-production-ready application.
+**Status:** Cloudflare is the selected target. The Phase 2 backend build is
+containerized and locally smoke-tested. Cloudflare Containers requires the
+Workers Paid plan, which is not enabled on the current account. No frontend,
+Worker, or backend deployment has been performed. This is not a production-ready
+application.
 
 ## Required services and credentials
 
 | Item | Required value / permission | Status |
 |---|---|---|
-| Backend host | Account and API token/CLI access for the chosen host (Fly.io, Render, Railway, a VPS, or Cloudflare Containers) | **Missing**; no host selected |
-| Backend image registry | Registry credentials if the host does not build from the repository | Missing |
-| Production database | `DATABASE_URL` and credentials, or a persistent volume for SQLite | Missing |
-| Persistent uploads | Volume/path mounted at `UPLOAD_DIR` | Missing |
+| Backend host | Cloudflare Containers | **Blocked**: account is on Workers Free; Containers requires Workers Paid ($5/month plus usage) |
+| Billing access | A Cloudflare account with a payment method and the Workers Paid plan | **Missing**; Wrangler OAuth has no billing scope |
+| Backend image registry | Cloudflare managed registry (Wrangler builds and pushes the image) | Available once Containers is enabled |
+| Production database | `DATABASE_URL` and a durable store | **Missing**; Container disk is ephemeral |
+| Persistent uploads | R2 or another durable store mounted/configured at `UPLOAD_DIR` | **Missing**; local `/data` is ephemeral |
 | R2 (optional) | `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT` | An R2 bucket exists; S3 API credentials are not configured |
 | Inference | A reachable HTTPS llama.cpp/VLM endpoint, or acceptance that vision stays unavailable | Missing |
-| Cloudflare | Worker deploy permission for the current Cloudflare account | Available locally via Wrangler OAuth; CI deploy token not configured |
+| Cloudflare | Worker deploy permission for the current Cloudflare account | Available locally via Wrangler OAuth; billing scope absent; CI deploy token not configured |
 | Frontend URL | HTTPS origin used in `ALLOWED_ORIGINS` and for smoke tests | Missing until deployment |
-| TLS/reverse proxy | Trusted HTTPS termination that sanitizes `X-Forwarded-Proto` | Missing |
+| TLS/reverse proxy | Cloudflare terminates TLS in front of the Worker | Available once deployed |
 
 Do not commit these values. Supply them through the host's secret manager or
 environment configuration.
@@ -82,9 +85,12 @@ to an existing production database. Before any production schema change:
 
 ## Current blockers
 
-- No backend host selected, no host credentials, and no registry.
-- No production database or persistent volume.
-- No R2 S3 credentials or inference endpoint.
+- Cloudflare Containers is selected, but the account is on Workers Free and the
+  OAuth token cannot enable Workers Paid or add a payment method.
+- Container disk is ephemeral. SQLite and local avatar files need Container
+  snapshots (`durable_object` scheduling policy) or a move to a managed database
+  plus R2 before representing them as durable production storage.
+- No production R2 S3 credentials or inference endpoint.
 - No frontend auth UI; routed pages do not call the protected APIs.
 - Try-on returns 501 and 3D reconstruction is a placeholder.
 - MEDIUM security follow-ups in `docs/PROJECT_STATUS.md` remain: CSRF/login

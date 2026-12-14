@@ -457,3 +457,20 @@ override `DATABASE_URL` and `USE_R2`. The tradeoffs are that SQLite on a single
 volume is not a multi-instance production database, `init_db()` is not a
 migration framework, and no host, registry, or deployment has been selected or
 performed.
+
+### Decision 028 - Cloudflare Containers as the selected backend target
+
+Cloudflare is the selected hosting target. The frontend and proxy remain on
+Workers Static Assets. The FastAPI backend will run in Cloudflare Containers,
+reached through a Durable Object gateway. Cloudflare Containers require the
+Workers Paid plan ($5 USD/month plus included usage and overage); the current
+account is on Workers Free, and the Wrangler OAuth token has no billing
+permission, so the plan cannot be enabled from this session.
+
+Container disk is ephemeral. SQLite and avatar files therefore need a durable
+mechanism before this can be called persistent production storage. The viable
+options are Container snapshots with the `durable_object` scheduling policy, or
+moving metadata to a managed database and all uploads to R2. Snapshots are in
+public beta, have a 30-day time-to-live that refreshes on restore, and capture
+the filesystem rather than running processes. No deployment, container, or paid
+plan has been created.
