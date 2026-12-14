@@ -60,7 +60,9 @@ ASSET_TYPE_PREFIXES = {
 
 def _avatar_asset_path(filename: str) -> Optional[Path]:
     """Resolve an avatar asset name under AVATAR_DIR, or return None."""
-    if not filename:
+    # Stored asset names never contain backslashes; reject them so Windows-style
+    # traversal is rejected consistently on POSIX as well.
+    if not filename or "\\" in filename:
         return None
     try:
         candidate = (AVATAR_DIR / filename).resolve()

@@ -42,7 +42,9 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 def resolve_upload_path(filename: str) -> Path | None:
     """Resolve a name under UPLOAD_DIR, or return None if it escapes."""
-    if not filename:
+    # Stored names never contain backslashes; reject them so Windows-style
+    # traversal is rejected consistently on POSIX as well.
+    if not filename or "\\" in filename:
         return None
     try:
         candidate = (UPLOAD_DIR / filename).resolve()
