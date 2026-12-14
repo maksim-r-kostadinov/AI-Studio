@@ -198,7 +198,42 @@ describe('Worker proxy request handling', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('strips sensitive headers and adds proxy and security headers', async () => {
+  it('forwards session credentials and preserves Set-Cookie', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'set-cookie':
+            'ai_studio_session=test-token; HttpOnly; Path=/; SameSite=lax',
+        },
+      }),
+    );
+
+    const response = await worker.fetch(
+      new Request(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer test-token',
+          cookie: 'ai_studio_session=test-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ email: 'user@example.com', password: 'secret' }),
+      }),
+      BACKEND_ENV,
+    );
+
+    expect(response.status).toBe(200);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    const sent = new Headers(init.headers);
+    expect(sent.get('authorization')).toBe('Bearer test-token');
+    expect(sent.get('cookie')).toBe('ai_studio_session=test-token');
+    expect(response.headers.get('set-cookie')).toContain(
+      'ai_studio_session=test-token',
+    );
+  });
+
+  it('forwards session headers and adds proxy and security headers', async () => {
     const response = await worker.fetch(
       new Request(`${BASE_URL}/api/health`, {
         headers: {
@@ -214,8 +249,8 @@ describe('Worker proxy request handling', () => {
     expect(response.status).toBe(200);
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     const sent = new Headers(init.headers);
-    expect(sent.get('authorization')).toBeNull();
-    expect(sent.get('cookie')).toBeNull();
+    expect(sent.get('authorization')).toBe('Bearer test-token');
+    expect(sent.get('cookie')).toBe('session=test');
     expect(sent.get('origin')).toBeNull();
     expect(sent.get('x-custom')).toBe('preserved');
     expect(sent.get('x-forwarded-host')).toBe('studio.example');

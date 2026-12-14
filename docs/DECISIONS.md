@@ -377,7 +377,8 @@ stored filename can never read or delete outside `backend/uploads/avatars`.
 value such as `../../evil` could write or delete outside the avatar directory.
 An allowlist removes the injection point entirely; containment checks protect
 against future callers or corrupted registry entries. Regression coverage lives
-in `backend/tests/test_security_regressions.py` (11 tests, stdlib `unittest`).
+in `backend/tests/test_security_regressions.py`; the original 11 stdlib tests
+were expanded to authenticated pytest coverage in Decision 026.
 
 ### Decision 025 - Static demo disclosure and asset-layer security headers
 
@@ -407,3 +408,35 @@ connect targets for user-configured inference, and that inline styles remain
 allowed for the existing React/Three.js UI. These headers were verified on the
 built output through `wrangler dev` and headless Chrome; no deployment has been
 performed.
+
+### Decision 026 - Local authentication and user-scoped persistence
+
+Phase 2 starts with a local auth/persistence foundation instead of cloud
+hosting. The backend uses SQLAlchemy with SQLite by default; `DATABASE_URL`
+overrides it, and tables are created at startup (no migrations yet). Accounts
+use Argon2id password hashes. Registration and login create an opaque random
+session token; only its SHA-256 hash is stored. Authentication accepts the
+HttpOnly `ai_studio_session` cookie (`SameSite=Lax`, `Secure` when the request
+is HTTPS or carries `X-Forwarded-Proto: https`) or
+`Authorization: Bearer <session>`. Session lifetime defaults to seven days and
+is clamped by `SESSION_TTL_DAYS`.
+
+Upload, avatar, and `/uploads` routes require authentication and query records
+owned by the current user; cross-user access returns 404. Ordinary uploads
+store metadata in the database and bytes on local disk or R2; avatar metadata
+lives in the database while avatar asset files remain local. Image uploads
+stream to a temporary file under a 10 MiB cap and are re-encoded to remove
+metadata; avatar texture/garment images use the same validation, have their
+client-supplied MIME type ignored in favour of the extension-derived type, and
+are re-encoded as well. R2 reads/deletes go through the authenticated backend,
+and storage errors are logged and returned as generic 502s. The Worker forwards
+`cookie` and `authorization` headers and preserves `set-cookie`, so the
+same-origin proxy can carry sessions.
+
+**Rationale**: user isolation and durable metadata are prerequisites for
+personal photos and avatars, and SQLite plus local files keep the milestone
+testable without paid services or deployment. Cookie and bearer support covers
+both browser and API clients. The tradeoffs are that there is no frontend auth
+UI, database migrations, CSRF token, rate limiting, email verification, or
+password reset yet; avatar assets do not use R2; and the Worker's 10 MiB request
+cap is lower than the backend's 25 MiB avatar-asset cap.

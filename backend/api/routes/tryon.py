@@ -48,28 +48,21 @@ async def _read_image(file: UploadFile, field_name: str) -> bytes:
         raise HTTPException(
             status_code=400, detail=f"{field_name} must be an image file."
         )
-    # Stream the file body to validate size without buffering entire file
-    data = b""
-    chunk_num = 0
-    try:
-        async for chunk in file.iter_bytes(chunk_size=MAX_IMAGE_BYTES_CHUNK):
-            data += chunk
-            chunk_num += 1
-            # Check size after each chunk to reject oversized files early
-            if len(data) > MAX_IMAGE_BYTES:
-                # Partial read already consumed, but we have enough to reject
-                break
-    except Exception:
-        # If streaming fails, fall back to reading all and letting content validation handle it
-        data = await file.read()
+    # Stream the file body with a hard cap instead of buffering unbounded data.
+    data = bytearray()
+    while True:
+        chunk = await file.read(MAX_IMAGE_BYTES_CHUNK)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(
+                status_code=413, detail=f"{field_name} exceeds the 10 MB limit."
+            )
 
     if not data:
         raise HTTPException(status_code=400, detail=f"{field_name} is empty.")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status_code=413, detail=f"{field_name} exceeds the 10 MB limit."
-        )
-    return data
+    return bytes(data)
 
 
 def _prepare_image(data: bytes) -> bytes:

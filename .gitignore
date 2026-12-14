@@ -17,6 +17,7 @@ __pycache__/
 *.py[cod]
 .venv/
 backend/.venv/
+backend/data/
 backend/uploads/
 /uploads/
 

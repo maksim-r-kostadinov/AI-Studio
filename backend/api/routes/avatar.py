@@ -1,17 +1,13 @@
-"""
-Avatar management routes.
+"""Authenticated, persistent avatar management.
 
-Handles:
-- Creating avatars from body measurements
-- Uploading 3D assets (meshes, textures)
-- Generating a procedural placeholder mesh
-
-The registry is in-memory: this is a local development backend, not a
-persistent account system.
+Avatars and their asset metadata are stored in the database and scoped to the
+signed-in user. Asset bytes remain under the local upload directory; R2 is
+currently used only for ordinary image uploads.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
@@ -19,10 +15,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
+from api.auth import get_current_user
+from api.db import get_db
+from api.images import sanitize_image
+from api.models import Avatar as AvatarRecord
+from api.models import AvatarAsset as AvatarAssetRecord
+from api.models import User
 from api.routes.upload import UPLOAD_DIR
+from api.upload_utils import read_upload_to_temp
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -30,20 +38,24 @@ AVATAR_DIR = (UPLOAD_DIR / "avatars").resolve()
 AVATAR_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_ASSET_BYTES = 25 * 1024 * 1024
-MAX_ASSET_BYTES_CHUNK = 1024 * 1024  # Read in 1 MiB chunks for streaming validation
 MESH_EXTENSIONS = {".obj", ".ply", ".glb", ".gltf", ".fbx"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
-
-# Only these values may prefix a stored asset filename. The prefix is chosen
-# from this map, never interpolated from client input.
+IMAGE_MIME_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+MESH_MIME_TYPES = {
+    ".obj": "model/obj",
+    ".glb": "model/gltf-binary",
+    ".gltf": "model/gltf+json",
+}
 ASSET_TYPE_PREFIXES = {
     "mesh": "mesh",
     "texture": "texture",
     "garment": "garment",
 }
-
-# In-memory registry: avatar_id -> avatar data. Not durable across restarts.
-avatar_registry: dict[str, dict] = {}
 
 
 def _avatar_asset_path(filename: str) -> Optional[Path]:
@@ -78,11 +90,11 @@ class AvatarMeasurements(BaseModel):
 
 
 class AvatarCreateRequest(BaseModel):
-    name: str = "New Avatar"
+    name: str = Field(default="New Avatar", max_length=120)
     measurements: AvatarMeasurements
 
 
-class AvatarAsset(BaseModel):
+class AvatarAssetOut(BaseModel):
     filename: str
     mime_type: str
     size: int
@@ -98,72 +110,116 @@ class AvatarResponse(BaseModel):
     estimatedAt: str
 
 
+def _owned_avatar(db: Session, avatar_id: str, user: User) -> AvatarRecord:
+    avatar = db.scalar(
+        select(AvatarRecord).where(
+            AvatarRecord.id == avatar_id,
+            AvatarRecord.user_id == user.id,
+        )
+    )
+    if avatar is None:
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    return avatar
+
+
+def _asset_out(asset: AvatarAssetRecord) -> AvatarAssetOut:
+    return AvatarAssetOut(
+        filename=asset.filename,
+        mime_type=asset.mime_type,
+        size=asset.size,
+        uploaded_at=asset.uploaded_at,
+        generated=asset.generated,
+    )
+
+
 @router.post("/create", response_model=AvatarResponse)
-async def create_avatar(payload: AvatarCreateRequest):
-    """Create an avatar from body measurements."""
+def create_avatar(
+    payload: AvatarCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create an avatar from body measurements for the signed-in user."""
     avatar_id = f"avatar_{uuid.uuid4().hex[:8]}"
     created_at = utc_now()
-    avatar_registry[avatar_id] = {
-        "id": avatar_id,
-        "name": payload.name,
-        "measurements": payload.measurements.model_dump(),
-        "created_at": created_at,
-        "assets": [],
-        "status": "created",
-    }
+    avatar = AvatarRecord(
+        id=avatar_id,
+        user_id=user.id,
+        name=payload.name,
+        measurements=payload.measurements.model_dump(),
+        status="created",
+        created_at=created_at,
+    )
+    db.add(avatar)
+    db.commit()
     return AvatarResponse(
         status="created",
         avatarId=avatar_id,
-        measurements=payload.measurements.model_dump(),
+        measurements=avatar.measurements,
         requiresUpload=True,
         estimatedAt=created_at,
     )
 
 
 @router.get("")
-async def list_avatars():
-    """List all avatars in the in-memory registry."""
+def list_avatars(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List the signed-in user's avatars."""
+    avatars = db.scalars(
+        select(AvatarRecord)
+        .where(AvatarRecord.user_id == user.id)
+        .order_by(AvatarRecord.created_at.desc())
+    ).all()
     return {
         "avatars": [
             {
-                "id": avatar_id,
-                "name": data["name"],
-                "status": data["status"],
-                "created_at": data["created_at"],
+                "id": avatar.id,
+                "name": avatar.name,
+                "status": avatar.status,
+                "created_at": avatar.created_at,
             }
-            for avatar_id, data in avatar_registry.items()
+            for avatar in avatars
         ]
     }
 
 
 @router.get("/{avatar_id}")
-async def get_avatar(avatar_id: str):
-    """Get avatar data by ID."""
-    avatar = avatar_registry.get(avatar_id)
-    if avatar is None:
-        raise HTTPException(status_code=404, detail="Avatar not found")
+def get_avatar(
+    avatar_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Get an avatar owned by the signed-in user."""
+    avatar = _owned_avatar(db, avatar_id, user)
     return {
-        "avatarId": avatar_id,
-        "name": avatar["name"],
-        "measurements": avatar["measurements"],
-        "created_at": avatar["created_at"],
-        "assets": avatar["assets"],
+        "avatarId": avatar.id,
+        "name": avatar.name,
+        "measurements": avatar.measurements,
+        "created_at": avatar.created_at,
+        "assets": [_asset_out(asset).model_dump() for asset in avatar.assets],
     }
 
 
 @router.delete("/{avatar_id}")
-async def delete_avatar(avatar_id: str):
-    """Delete an avatar and its uploaded assets."""
-    avatar = avatar_registry.get(avatar_id)
-    if avatar is None:
-        raise HTTPException(status_code=404, detail="Avatar not found")
+def delete_avatar(
+    avatar_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete an avatar and its asset files."""
+    avatar = _owned_avatar(db, avatar_id, user)
 
-    for asset in avatar.get("assets", []):
-        asset_path = _avatar_asset_path(asset.get("filename", ""))
+    for asset in list(avatar.assets):
+        asset_path = _avatar_asset_path(asset.filename)
         if asset_path is not None and asset_path.is_file():
-            os.remove(asset_path)
+            try:
+                asset_path.unlink()
+            except OSError:
+                logger.exception("Failed to remove avatar asset %s", asset.filename)
 
-    del avatar_registry[avatar_id]
+    db.delete(avatar)
+    db.commit()
     return {"status": "deleted", "avatarId": avatar_id}
 
 
@@ -172,9 +228,10 @@ async def upload_avatar_assets(
     avatar_id: str,
     file: UploadFile = File(...),
     asset_type: str = Form("mesh"),
-    request: Request = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Upload a mesh or texture belonging to an avatar."""
+    """Upload a mesh or texture belonging to the signed-in user's avatar."""
     if asset_type not in ASSET_TYPE_PREFIXES:
         raise HTTPException(
             status_code=400,
@@ -184,9 +241,7 @@ async def upload_avatar_assets(
             ),
         )
 
-    avatar = avatar_registry.get(avatar_id)
-    if avatar is None:
-        raise HTTPException(status_code=404, detail="Avatar not found")
+    avatar = _owned_avatar(db, avatar_id, user)
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file provided")
 
@@ -197,28 +252,44 @@ async def upload_avatar_assets(
                 status_code=400,
                 detail=f"Mesh must be one of {sorted(MESH_EXTENSIONS)}.",
             )
-    elif suffix not in IMAGE_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Texture/garment must be one of {sorted(IMAGE_EXTENSIONS)}.",
+        stored_mime_type = MESH_MIME_TYPES.get(
+            suffix, "application/octet-stream"
         )
+    else:
+        if suffix not in IMAGE_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Texture/garment must be one of {sorted(IMAGE_EXTENSIONS)}.",
+            )
+        stored_mime_type = IMAGE_MIME_TYPES[suffix]
 
-    # Stream the file body to validate size without buffering entire file
-    content = b""
-    try:
-        async for chunk in file.iter_bytes(chunk_size=MAX_ASSET_BYTES_CHUNK):
-            content += chunk
-            # Check size after each chunk to reject oversized files early
-            if len(content) > MAX_ASSET_BYTES:
-                break
-    except Exception:
-        # If streaming fails, fall back to reading all and letting content validation handle it
-        content = await file.read()
+    temp_path, size = await read_upload_to_temp(
+        file,
+        max_bytes=MAX_ASSET_BYTES,
+        temp_dir=AVATAR_DIR,
+        field_name="Asset",
+        limit_label="25 MB",
+    )
 
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(content) > MAX_ASSET_BYTES:
-        raise HTTPException(status_code=413, detail="Asset exceeds the 25 MB limit.")
+    # Validate and re-encode texture/garment images so client-supplied metadata
+    # and content types are never stored or served.
+    if asset_type != "mesh":
+        try:
+            content = await run_in_threadpool(
+                sanitize_image, temp_path, stored_mime_type
+            )
+            await run_in_threadpool(temp_path.write_bytes, content)
+        except HTTPException:
+            temp_path.unlink(missing_ok=True)
+            raise
+        except OSError as exc:
+            temp_path.unlink(missing_ok=True)
+            logger.exception("Failed to sanitize avatar asset %s", file.filename)
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to save file.",
+            ) from exc
+        size = len(content)
 
     safe_stem = re.sub(
         r"[^A-Za-z0-9._-]+",
@@ -233,61 +304,92 @@ async def upload_avatar_assets(
     )
     file_path = _avatar_asset_path(filename)
     if file_path is None:
-        raise HTTPException(status_code=500, detail="Invalid avatar asset path.")
-    try:
-        with open(file_path, "wb") as buffer:
-            buffer.write(content)
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {exc}") from exc
+        temp_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Invalid avatar asset path")
 
-    asset = AvatarAsset(
+    try:
+        os.replace(temp_path, file_path)
+    except OSError as exc:
+        temp_path.unlink(missing_ok=True)
+        logger.exception("Failed to store avatar asset %s", filename)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save file.",
+        ) from exc
+
+    asset = AvatarAssetRecord(
+        avatar_id=avatar.id,
         filename=filename,
-        mime_type=file.content_type or "application/octet-stream",
-        size=len(content),
+        mime_type=stored_mime_type,
+        size=size,
         uploaded_at=utc_now(),
+        generated=False,
     )
-    avatar["assets"].append(asset.model_dump())
+    db.add(asset)
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        file_path.unlink(missing_ok=True)
+        logger.exception("Failed to record avatar asset %s", filename)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save asset metadata.",
+        ) from exc
 
     return {
         "avatarId": avatar_id,
         "filename": filename,
         "type": asset_type,
-        "size": len(content),
+        "size": size,
         "status": "uploaded",
     }
 
 
 @router.post("/{avatar_id}/generate-mesh")
-async def generate_avatar_mesh(avatar_id: str):
-    """
-    Generate a procedural placeholder OBJ mesh scaled to the avatar's
-    measurements. This is not a body reconstruction model.
-    """
-    avatar = avatar_registry.get(avatar_id)
-    if avatar is None:
-        raise HTTPException(status_code=404, detail="Avatar not found")
+def generate_avatar_mesh(
+    avatar_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Generate a procedural placeholder OBJ mesh scaled to the avatar."""
+    avatar = _owned_avatar(db, avatar_id, user)
 
     mesh_filename = f"mesh_{avatar_id}.obj"
     mesh_path = _avatar_asset_path(mesh_filename)
     if mesh_path is None:
         raise HTTPException(status_code=500, detail="Invalid avatar mesh path")
-    mesh_content = generate_procedural_mesh(avatar["measurements"])
+    mesh_content = generate_procedural_mesh(avatar.measurements)
 
-    with open(mesh_path, "w", encoding="utf-8") as handle:
-        handle.write(mesh_content)
+    try:
+        mesh_path.write_bytes(mesh_content.encode("utf-8"))
+    except OSError as exc:
+        logger.exception("Failed to write avatar mesh %s", mesh_filename)
+        raise HTTPException(status_code=500, detail="Failed to save mesh.") from exc
 
-    asset = AvatarAsset(
-        filename=mesh_filename,
-        mime_type="model/obj",
-        size=len(mesh_content.encode("utf-8")),
-        uploaded_at=utc_now(),
-        generated=True,
+    asset = db.scalar(
+        select(AvatarAssetRecord).where(
+            AvatarAssetRecord.avatar_id == avatar.id,
+            AvatarAssetRecord.filename == mesh_filename,
+        )
     )
-    avatar["assets"] = [
-        entry for entry in avatar["assets"] if entry.get("filename") != mesh_filename
-    ]
-    avatar["assets"].append(asset.model_dump())
-    avatar["status"] = "mesh_generated"
+    if asset is None:
+        asset = AvatarAssetRecord(
+            avatar_id=avatar.id,
+            filename=mesh_filename,
+            mime_type="model/obj",
+            size=len(mesh_content.encode("utf-8")),
+            uploaded_at=utc_now(),
+            generated=True,
+        )
+        db.add(asset)
+    else:
+        asset.size = len(mesh_content.encode("utf-8"))
+        asset.uploaded_at = utc_now()
+        asset.generated = True
+
+    avatar.status = "mesh_generated"
+    db.commit()
 
     return {
         "avatarId": avatar_id,

@@ -1,8 +1,8 @@
-"""Automated upload-route tests using FastAPI's in-process TestClient.
+"""Authenticated upload-route tests using FastAPI's in-process TestClient.
 
 These tests do not require a running server. They exercise the backend route
 directly, including the multipart field name (``file``), MIME/format checks,
-empty and oversized bodies, and filename sanitisation.
+empty and oversized bodies, metadata stripping, and user isolation.
 
 Run from the repository root:
     backend\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q
@@ -11,12 +11,15 @@ Run from the repository root:
 from __future__ import annotations
 
 import io
+import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 import main as backend_main
 from api.routes import upload as upload_routes
+from tests.auth_utils import PASSWORD, unique_email
 
 client = TestClient(backend_main.app)
 
@@ -29,8 +32,36 @@ def _image_bytes(fmt: str, color: tuple[int, int, int]) -> bytes:
     return buffer.getvalue()
 
 
+def _animated_gif_with_comment() -> bytes:
+    buffer = io.BytesIO()
+    frames = [
+        Image.new("RGB", (8, 8), (200, 20, 20)),
+        Image.new("RGB", (8, 8), (20, 20, 200)),
+    ]
+    frames[0].save(
+        buffer,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=100,
+        loop=0,
+        comment=b"secret-gif-comment",
+    )
+    return buffer.getvalue()
+
+
 PNG_BYTES = _image_bytes("PNG", (20, 120, 220))
 JPEG_BYTES = _image_bytes("JPEG", (220, 40, 40))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _authenticated_client():
+    response = client.post(
+        "/auth/register",
+        json={"email": unique_email("upload"), "password": PASSWORD},
+    )
+    assert response.status_code == 201, response.text
+    yield
 
 
 def _post_image(
@@ -38,8 +69,9 @@ def _post_image(
     *,
     filename: str = "test.png",
     content_type: str = "image/png",
+    http_client: TestClient | None = None,
 ):
-    return client.post(
+    return (http_client or client).post(
         "/upload/image",
         files={"file": (filename, content, content_type)},
     )
@@ -50,12 +82,13 @@ def test_valid_png_upload_and_delete() -> None:
 
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert payload["size"] == len(PNG_BYTES)
+    assert payload["size"] > 0
     assert payload["storage"] == "local"
     assert payload["filename"].endswith(".png")
 
     stored = upload_routes.UPLOAD_DIR / payload["filename"]
     assert stored.is_file()
+    assert stored.stat().st_size == payload["size"]
 
     served = client.get(f"/uploads/{payload['filename']}")
     assert served.status_code == 200
@@ -140,3 +173,70 @@ def test_sanitizes_traversal_filename() -> None:
     stored = upload_routes.UPLOAD_DIR / stored_name
     assert stored.is_file()
     assert stored.parent == upload_routes.UPLOAD_DIR
+
+
+def test_upload_strips_exif_and_gif_metadata() -> None:
+    image = Image.new("RGB", (8, 8), (10, 80, 160))
+    exif = image.getexif()
+    exif[0x010F] = "TestCamera"
+    exif[0x0110] = "TestModel"
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+    assert buffer.getvalue()
+
+    response = _post_image(
+        buffer.getvalue(),
+        filename="with-exif.jpg",
+        content_type="image/jpeg",
+    )
+    assert response.status_code == 200, response.text
+
+    served = client.get(f"/uploads/{response.json()['filename']}")
+    assert served.status_code == 200
+    with Image.open(io.BytesIO(served.content)) as stored:
+        stored.load()
+        metadata = stored.getexif()
+        assert metadata.get(0x010F) is None
+        assert metadata.get(0x0110) is None
+
+    gif_response = _post_image(
+        _animated_gif_with_comment(),
+        filename="animated.gif",
+        content_type="image/gif",
+    )
+    assert gif_response.status_code == 200, gif_response.text
+    gif_served = client.get(f"/uploads/{gif_response.json()['filename']}")
+    assert gif_served.status_code == 200
+    with Image.open(io.BytesIO(gif_served.content)) as stored:
+        stored.load()
+        assert stored.info.get("comment") is None
+        assert getattr(stored, "n_frames", 1) == 2
+
+
+def test_upload_requires_authentication() -> None:
+    anonymous = TestClient(backend_main.app)
+
+    upload = _post_image(PNG_BYTES, http_client=anonymous)
+    assert upload.status_code == 401
+
+    served = anonymous.get("/uploads/example.png")
+    assert served.status_code == 401
+
+
+def test_uploads_are_isolated_between_users() -> None:
+    owner = _post_image(PNG_BYTES, filename="owner.png")
+    assert owner.status_code == 200, owner.text
+    filename = owner.json()["filename"]
+
+    other = TestClient(backend_main.app)
+    response = other.post(
+        "/auth/register",
+        json={"email": unique_email("other"), "password": PASSWORD},
+    )
+    assert response.status_code == 201, response.text
+
+    assert other.get(f"/uploads/{filename}").status_code == 404
+    assert other.delete(f"/upload/image/{filename}").status_code == 404
+    assert client.get(f"/uploads/{filename}").status_code == 200
+
+    assert client.delete(f"/upload/image/{filename}").status_code == 200

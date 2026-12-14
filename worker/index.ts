@@ -128,8 +128,6 @@ export default {
     headers.delete('host');
     headers.delete('origin');
     headers.delete('referer');
-    headers.delete('cookie');
-    headers.delete('authorization');
     headers.delete('cf-connecting-ip');
     headers.delete('cf-ipcountry');
     headers.delete('cf-ray');
@@ -160,7 +158,6 @@ export default {
       responseHeaders.delete('content-length');
       responseHeaders.delete('access-control-allow-origin');
       responseHeaders.delete('access-control-allow-credentials');
-      responseHeaders.delete('set-cookie');
       responseHeaders.delete('authorization');
       responseHeaders.delete('cookie');
       for (const name of HOP_BY_HOP_HEADERS) responseHeaders.delete(name);

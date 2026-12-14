@@ -5,6 +5,12 @@
 - **Architecture**: FastAPI on the user's PC; frontend on Cloudflare/Vite; llama.cpp provides text/vision inference over HTTP
 
 > **Update 2026-12-12**: Qwen2.5-VL-7B + mmproj is now installed. `/generate/tryon/estimate` returns measurements and was verified end-to-end in the browser. See `docs/PROJECT_STATUS.md`.
+>
+> **Update 2026-12-14**: Phase 2 supersedes the auth/storage statements below.
+> Upload and avatar routes now require authentication, accounts/sessions/uploads/
+> avatars are stored in SQLite, ordinary uploads are re-encoded to strip
+> metadata, and R2 objects are served/deleted through the backend. See
+> `docs/PROJECT_STATUS.md` and `docs/DECISIONS.md` (Decision 026).
 
 ---
 
@@ -125,4 +131,4 @@ HTTP check exercised the same paths through Uvicorn (33/33 checks passed).
 - **In-memory avatar registry**: resets on restart.
 - **Upload integration**: `useImageUpload` sends real multipart data and checks the response, but `UploadPanel` is not mounted on a page yet.
 - **Python environment**: the backend runs on the repaired `backend/.venv` (Python 3.12.10 with `requests`/Pillow). The venv and bytecode are ignored/untracked; recreate with `pip install -r requirements.txt`.
-- **R2**: implemented but not exercised against a live bucket in this session; set `R2_PUBLIC_BASE_URL` for public URLs.
+- **R2**: implemented but not exercised against a live bucket in this session. Phase 2 serves R2 objects through the authenticated backend and no longer uses a public bucket URL.
