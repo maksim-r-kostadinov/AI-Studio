@@ -304,7 +304,10 @@ items must be addressed or explicitly accepted before exposing the backend:
    not viable for visitors.
 5. No virtual try-on implementation (HTTP 501).
 6. No rate limiting or cost controls.
-7. Deployment and the Phase 2 commit/push require explicit approval.
+7. Deployment requires a selected backend host and credentials, a production
+   database/migration strategy, a production inference path, and resolution or
+   acceptance of the pre-deployment security follow-ups. The Phase 2 commits are
+   pushed and CI is green.
 
 The static CSP allows all `http:`/`https:` connect targets because the llama.cpp
 endpoint is user-configurable; this is broader than a single-origin app. It does
@@ -315,7 +318,9 @@ by Vite's dev or preview servers, so local header checks use the built output an
 
 ## Next step
 
-Phase 2's first milestone (local auth/persistence foundation) is implemented and
-verified locally. It has **not** been committed, pushed, or deployed. The next
-step is review and explicit approval to commit/push. Frontend auth UI, live-server
-test adaptation, database migrations, and backend hosting remain future work.
+Phase 2's first milestone (local auth/persistence foundation) is implemented,
+verified locally, committed, pushed, and CI-green. It is **not deployed**.
+Deployment is blocked on a selected backend host and credentials, a production
+database/migration strategy, a production inference path, and the security
+follow-ups. Frontend auth UI, live-server test adaptation, and protected API
+usage on routed pages remain future work.

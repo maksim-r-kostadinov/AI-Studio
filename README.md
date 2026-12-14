@@ -282,8 +282,9 @@ Set it to a public HTTPS backend origin only after a backend exists. A
 GitHub Actions (`.github/workflows/ci.yml`) runs frontend lint, `tsc -b --force`,
 Worker tests, the production build, and backend pytest on pushes and pull
 requests. It uploads `dist/` as an artifact and does **not** deploy. Phase 0/1
-runs passed; Phase 2 changes are not yet committed, so CI has not covered them.
-Deployment is deliberately manual and no deployment has been performed.
+and Phase 2 runs passed, and the Phase 2 commits are pushed to `origin/main`.
+Deployment is deliberately manual; no frontend, Worker, or backend deployment
+has been performed.
 
 ## Scripts
 
